@@ -4,7 +4,7 @@
   <p><strong>Self-hosted server protection, with security and privacy built in from the start.</strong></p>
 
   <p>
-    <img alt="Development stage: planning" src="https://img.shields.io/badge/stage-planning-4a78e5?style=flat-square" />
+    <img alt="Development stage: M2 preview" src="https://img.shields.io/badge/stage-M2%20preview-4a78e5?style=flat-square" />
     <img alt="Target platform: Linux" src="https://img.shields.io/badge/target-Linux-293649?style=flat-square" />
     <img alt="Deployment: self-hosted" src="https://img.shields.io/badge/deployment-self--hosted-293649?style=flat-square" />
     <img alt="Release: not available" src="https://img.shields.io/badge/release-not%20available-64748b?style=flat-square" />
@@ -14,7 +14,20 @@
 </div>
 
 > [!IMPORTANT]
-> **Aevr is in its founding design phase.** This repository currently contains project documentation, not an installable security engine. There are no supported builds, downloads, performance benchmarks, or production protection guarantees yet. Do not treat Aevr as an active layer of server protection today.
+> **Aevr M2 is a monitor-only developer preview.** The default branch is the project overview; implementation is available on [dev/m2-monitor](https://github.com/hiimapollo/Aevr-Security-Program/tree/dev/m2-monitor). No supported release or production protection guarantee exists. Do not treat this preview as an active layer of server protection.
+
+## Current development preview
+
+| | M2 status |
+| :--- | :--- |
+| **Detection** | 11 explainable rules for explicitly supplied authentication, connection, listener and HTTP observations |
+| **File integrity** | One approved regular-file baseline; changes produce alerts, not quarantine |
+| **Verification** | 142/142 distinct checks passed, including 128 defensive/resilience and 14 functional checks; independently rerun in isolated local fixtures on December 31, 2026 |
+| **Not available** | Antivirus scanner, automatic blocking, upstream DDoS mitigation, live production collectors and remote management |
+
+[Browse M2 source](https://github.com/hiimapollo/Aevr-Security-Program/tree/dev/m2-monitor) · [Test evidence](https://github.com/hiimapollo/Aevr-Security-Program/blob/d94f712709fa1706b8e27d8958f6f76855166618/docs/M2-EVIDENCE.md) · [Developer instructions](https://github.com/hiimapollo/Aevr-Security-Program/blob/dev/m2-monitor/docs/DEVELOPMENT.md)
+
+Use a fresh disposable workspace. Aevr does not automatically discover all activity on a server. NGINX's own rate-limiting fixture is not Aevr enforcement. Physical deployment, extended reliability testing and an independent security audit are still outstanding.
 
 ## Overview
 
@@ -33,7 +46,7 @@ Aevr's goal is to bring host monitoring, explainable security alerts and careful
 
 ## Planned protection
 
-The following capabilities are **planned**. They are not implemented or validated simply because they appear here.
+The following table describes the intended full platform, including work not yet implemented. See the current preview above for verified scope.
 
 | Area | Intended capabilities |
 | :--- | :--- |
@@ -84,14 +97,14 @@ Linux servers are the initial target. Debian 13 and Ubuntu 24.04 LTS are the fir
 | Milestone | Focus | Status |
 | :--- | :--- | :--- |
 | M0 | Product specification, threat model, architecture and testing strategy | Draft complete; review pending |
-| M1 | Minimal unprivileged core, configuration, CLI and local collectors | Planned |
-| M2 | Explainable detection, alert lifecycle and file integrity | Planned |
+| M1 | Minimal unprivileged core, configuration, CLI and local fixture intake | [Developer preview](https://github.com/hiimapollo/Aevr-Security-Program/tree/dev/m1-core) |
+| M2 | Explainable detection, alert lifecycle and file integrity | [Monitor-only preview](https://github.com/hiimapollo/Aevr-Security-Program/tree/dev/m2-monitor); further qualification pending |
 | M3 | Restricted enforcement, temporary actions and safe recovery | Planned |
 | M4 | Reverse-proxy and API integrations | Planned |
 | M5 | Local dashboard, notifications and administration | Planned |
 | M6 | Packaging, performance testing, security review and release readiness | Planned |
 
-There is no announced release date. Each milestone must meet its verification criteria before being presented as complete. See the [full roadmap](docs/ROADMAP.md).
+There is no announced release date. Each milestone must meet its verification criteria before being presented as complete. Later milestones are subject to change; see the [current preview roadmap](https://github.com/hiimapollo/Aevr-Security-Program/blob/dev/m2-monitor/docs/MILESTONES.md).
 
 ## Project documentation
 
