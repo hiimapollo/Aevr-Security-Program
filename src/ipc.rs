@@ -51,6 +51,10 @@ pub(super) fn respond(s: UnixStream, shared: &Mutex<Health>, started: Instant) -
     h.snapshot_age_ms = now.saturating_sub(h.uptime_ms);
     h.uptime_ms = now;
     h.stale = h.snapshot_age_ms > 1500;
+    if h.stale {
+        h.rules_active = false;
+        h.readable = false;
+    }
     send(&s, &serde_json::to_vec(&h)?)
 }
 pub(super) fn status(json: bool) -> io::Result<u8> {
@@ -78,12 +82,20 @@ pub(super) fn status(json: bool) -> io::Result<u8> {
     if json {
         println!(
             "{}",
-            serde_json::json!({"v":1,"mode":"monitor-only","status":state,"coverage":h})
+            serde_json::json!({"v":1,"mode":"monitor-only","scanner":"unavailable","definitions":"unknown","enforcement":"off","status":state,"coverage":h})
         );
     } else {
         println!(
-            "{state} | monitor-only | sources {} | readable {} | storage_ok {} | invalid {} | gaps {} | limited {}",
-            h.sources, h.readable, h.storage_ok, h.invalid, h.gaps, h.limited
+            "{state} | monitor-only | sources {} | readable {} | storage_ok {} | invalid {} | gaps {} | limited {} | stale {} | open {} | integrity {:?} | scanner unavailable",
+            h.sources,
+            h.readable,
+            h.storage_ok,
+            h.invalid,
+            h.gaps,
+            h.limited,
+            h.stale,
+            h.unacknowledged,
+            h.integrity
         );
     }
     Ok(if h.healthy() { 0 } else { 2 })

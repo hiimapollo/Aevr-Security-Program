@@ -58,6 +58,7 @@ pub struct Cursor {
 pub struct Batch {
     pub cursor: Cursor,
     pub codes: Vec<u8>,
+    pub signals: Vec<rules::Signal>,
     pub invalid: u64,
     pub gap: bool,
     pub pending: u64,
@@ -71,7 +72,7 @@ fn checkpoint(f: &File, offset: u64) -> io::Result<[u8; 32]> {
     f.read_exact_at(&mut tail[..len as usize], offset - len)?;
     Ok(Sha256::digest(&tail[..len as usize]).into())
 }
-pub(super) fn collect(previous: Option<Cursor>, cfg: &Config) -> io::Result<Batch> {
+pub(super) fn collect(previous: Option<Cursor>, cfg: &Config, now: u64) -> io::Result<Batch> {
     // A trusted supervisor may hand over a separate producer's read-only file.
     // No path lookup or read permission to the producer directory is needed.
     let file = if let Some(uid) = cfg.producer_uid {
@@ -115,24 +116,34 @@ pub(super) fn collect(previous: Option<Cursor>, cfg: &Config) -> io::Result<Batc
     }
     let mut bytes = [0; WINDOW];
     let n = file.read_at(&mut bytes, c.offset)?;
-    let mut b = parse(c, &bytes[..n]);
+    let mut b = parse_batch(c, &bytes[..n], cfg, now);
+    b.cursor.mark = checkpoint(&file, b.cursor.offset)?;
     let after = file.metadata()?;
     require(
-        after.len() == m.len()
-            && after.mtime_nsec() == m.mtime_nsec()
-            && after.mtime() == m.mtime(),
+        after.len() <= 16 * 1024 * 1024
+            && after.nlink() == 1
+            && after.mode() == m.mode()
+            && after.uid() == m.uid()
+            && (after.len() > m.len()
+                || (after.len() == m.len()
+                    && after.mtime_nsec() == m.mtime_nsec()
+                    && after.mtime() == m.mtime())),
     )?;
-    b.cursor.mark = checkpoint(&file, b.cursor.offset)?;
     b.gap = gap;
-    b.pending = m.len().saturating_sub(b.cursor.offset);
+    b.pending = after.len().saturating_sub(b.cursor.offset);
     b.limited |= b.pending > LINE as u64;
     Ok(b)
 }
 
-fn parse(cursor: Cursor, mut data: &[u8]) -> Batch {
+#[cfg(test)]
+fn parse(cursor: Cursor, data: &[u8]) -> Batch {
+    parse_batch(cursor, data, &Config::default(), 0)
+}
+pub(super) fn parse_batch(cursor: Cursor, mut data: &[u8], cfg: &Config, now: u64) -> Batch {
     let mut b = Batch {
         cursor,
         codes: Vec::with_capacity(BATCH),
+        signals: Vec::new(),
         invalid: 0,
         gap: false,
         pending: 0,
@@ -148,7 +159,19 @@ fn parse(cursor: Cursor, mut data: &[u8]) -> Batch {
             return b;
         };
         if !b.cursor.skipping {
-            if let Some(code) = normalize(&data[..end]) {
+            if cfg.normalized() {
+                let line = &data[..end];
+                if end <= LINE
+                    && line.first() == Some(&b'{')
+                    && line.iter().filter(|b| matches!(b, b'{' | b'[')).count() == 1
+                    && let Some((code, signal)) = rules::Signal::decode(line, now, cfg)
+                {
+                    b.codes.push(code);
+                    b.signals.push(signal);
+                } else {
+                    b.invalid += 1
+                }
+            } else if let Some(code) = normalize(&data[..end]) {
                 b.codes.push(code)
             } else {
                 b.invalid += 1

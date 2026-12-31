@@ -57,3 +57,11 @@ limits=Path(f"/proc/{p.pid}/limits").read_text()
 assert "268435456" in limits and "Max open files" in limits
 print("H08 bounded service address space")
 stop(p)
+p=start()
+cfg.write_text('version=1\n')
+assert until("restart_required",True)["sources"]==1
+print("H09 config drift requires restart and preserves active coverage")
+stop(p)
+cfg.write_text('a.'*10000+'x=1\n')
+run("check",code=4)
+print("H10 dotted key depth rejected before decoding")

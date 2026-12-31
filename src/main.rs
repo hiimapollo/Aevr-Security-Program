@@ -1,7 +1,9 @@
 #![forbid(unsafe_code)]
 
 mod intake;
+mod integrity;
 mod ipc;
+mod rules;
 mod store;
 use rustix::process::{geteuid, getuid};
 use serde::{Deserialize, Serialize};
@@ -44,31 +46,68 @@ fn open_input(name: &str) -> io::Result<File> {
     Ok(f)
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Default, PartialEq)]
 #[serde(deny_unknown_fields)]
 struct Config {
     version: u8,
     source: Option<Source>,
     producer_uid: Option<u32>,
+    proxy: Option<std::net::IpAddr>,
+    #[serde(default)]
+    direct: bool,
+    #[serde(default)]
+    integrity: bool,
+    auth_threshold: Option<u32>,
+    retention_hours: Option<u64>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, PartialEq)]
 enum Source {
     #[serde(rename = "fixture")]
     Fixture,
+    #[serde(rename = "normalized")]
+    Normalized,
 }
 
+impl Config {
+    fn threshold(&self) -> u32 {
+        self.auth_threshold.unwrap_or(5)
+    }
+    fn normalized(&self) -> bool {
+        matches!(self.source, Some(Source::Normalized))
+    }
+    fn retention(&self) -> u64 {
+        self.retention_hours.unwrap_or(24) * 3600
+    }
+}
 fn config() -> io::Result<Config> {
     let mut bytes = Vec::new();
     open_input("aevr.toml")?
         .take(65537)
         .read_to_end(&mut bytes)?;
-    require(bytes.len() <= 65536 && !bytes.iter().any(|c| b"[]{}.".contains(c)))?;
+    require(bytes.len() <= 65536 && !bytes.iter().any(|c| b"[]{}".contains(c)))?;
     let input = std::str::from_utf8(&bytes).map_err(|_| io::ErrorKind::InvalidData)?;
+    // Keep keys flat before TOML parsing, even when IPv4 literals are allowed.
+    for line in input.lines() {
+        let key = line.split_once('=').map_or(line, |(key, _)| key);
+        require(!key.contains('.'))?;
+    }
     let cfg: Config = toml::from_str(input).map_err(|_| io::ErrorKind::InvalidData)?;
     require(cfg.version == 1)?;
     if let Some(uid) = cfg.producer_uid {
         require(cfg.source.is_some() && uid > 0 && uid != geteuid().as_raw() && uid != u32::MAX)?;
+    }
+    require(
+        (1..=24).contains(&cfg.retention_hours.unwrap_or(24))
+            && (3..=20).contains(&cfg.threshold()),
+    )?;
+    require(
+        cfg.normalized() || !(cfg.direct || cfg.proxy.is_some() || cfg.auth_threshold.is_some()),
+    )?;
+    if let Some(ip) = cfg.proxy {
+        require(
+            !cfg.direct && ip == ip.to_canonical() && !ip.is_multicast() && !ip.is_unspecified(),
+        )?;
     }
     Ok(cfg)
 }
@@ -77,6 +116,13 @@ fn config() -> io::Result<Config> {
 #[serde(deny_unknown_fields)]
 struct Health {
     sources: u8,
+    normalized: bool,
+    handoff: bool,
+    unacknowledged: u64,
+    dropped_keys: u64,
+    integrity: integrity::State,
+    rules_active: bool,
+    restart_required: bool,
     uptime_ms: u64,
     snapshot_age_ms: u64,
     last_poll_ms: Option<u64>,
@@ -97,11 +143,14 @@ struct Health {
 }
 impl Health {
     fn healthy(&self) -> bool {
-        self.sources == 1
+        (self.sources == 1 || self.integrity != integrity::State::Off)
+            && !self.restart_required
+            && self.dropped_keys == 0
+            && self.integrity.covered()
             && !self.stale
             && !self.clock_jump
             && !self.low_space
-            && self.readable
+            && (self.sources == 0 || self.readable)
             && self.storage_ok
             && !self.limited
             && self.gaps == 0
@@ -141,9 +190,12 @@ fn serve(dir: File, cfg: Config) -> io::Result<()> {
     }
     let mut health = Health {
         sources: u8::from(cfg.source.is_some()),
+        normalized: cfg.normalized(),
+        handoff: cfg.producer_uid.is_some(),
         ..Health::default()
     };
     let mut store = store::Store::open(&mut health).map_err(|_| io::ErrorKind::InvalidData)?;
+    store.startup(&cfg)?;
     let listener = UnixListener::bind(SOCKET)?;
     rustix::net::listen(&listener, 16)?;
     fs::set_permissions(
@@ -155,6 +207,7 @@ fn serve(dir: File, cfg: Config) -> io::Result<()> {
     let started = Instant::now();
     let shared = Mutex::new(health.clone());
     let work = fs::canonicalize(".")?;
+    let mut recheck = Instant::now();
     let mut previous = std::time::SystemTime::now();
     let mut last = Instant::now();
     thread::scope(|scope| {
@@ -179,14 +232,26 @@ fn serve(dir: File, cfg: Config) -> io::Result<()> {
             });
             previous = wall;
             last = Instant::now();
+            if Instant::now() >= recheck {
+                health.restart_required = !config().is_ok_and(|v| v == cfg);
+                recheck = Instant::now() + Duration::from_secs(1);
+            }
             let stable = fs::canonicalize(".").is_ok_and(|d| d == work)
                 && dir.metadata().is_ok_and(|m| private(&m, 0o700))
                 && fs::symlink_metadata(SOCKET)
                     .is_ok_and(|m| m.ino() == socket_inode && private(&m, 0o600));
-            health.storage_ok = stable && store.tick(&mut health, &cfg).is_ok();
+            // Do not advance cursors or prune by a suspect wall clock.
+            if health.clock_jump {
+                health.restart_required = true;
+                health.rules_active = false;
+                health.readable = false;
+            } else {
+                health.storage_ok = stable && store.tick(&mut health, &cfg).is_ok();
+            }
             if !health.storage_ok {
                 health.pending_bytes = None;
                 health.readable = false;
+                health.rules_active = false;
             }
             if accessible && !health.readable {
                 health.interruptions = health.interruptions.saturating_add(1);
@@ -241,9 +306,52 @@ fn run() -> Result<u8, (u8, &'static str)> {
             serve(dir, config().map_err(|_| invalid)?).map_err(|_| unavailable)?;
             Ok(0)
         }
+        [a] if a == "rules" => {
+            let cfg = config().map_err(|_| invalid)?;
+            println!(
+                "{}",
+                serde_json::json!({
+                    "rules":rules::RULES,
+                    "auth_threshold":cfg.threshold(),
+                    "normalized":cfg.normalized(),
+                    "integrity":cfg.integrity,
+                    "retention_seconds":cfg.retention(),
+                    "enforcement":"off"
+                })
+            );
+            Ok(0)
+        }
+        [a] if a == "baseline" => {
+            let cfg = config().map_err(|_| invalid)?;
+            if !cfg.integrity {
+                return Err(invalid);
+            }
+            dir.try_lock().map_err(|_| unavailable)?;
+            integrity::baseline().map_err(|_| unavailable)?;
+            println!("baseline created");
+            Ok(0)
+        }
+        [a] if a == "alerts" || a == "audit" => {
+            store::report(a == "audit").map_err(|_| unavailable)?;
+            Ok(0)
+        }
+        [a, id] if a == "ack" => {
+            let n = id
+                .to_str()
+                .and_then(|x| x.parse::<u64>().ok())
+                .filter(|x| *x > 0)
+                .ok_or(invalid)?;
+            dir.try_lock().map_err(|_| unavailable)?;
+            store::ack(n).map_err(|_| unavailable)?;
+            println!("acknowledged");
+            Ok(0)
+        }
         [a] if a == "status" => ipc::status(false).map_err(|_| unavailable),
         [a, b] if a == "status" && b == "--json" => ipc::status(true).map_err(|_| unavailable),
-        _ => Err((4, "usage: aevr check | serve | status [--json]")),
+        _ => Err((
+            4,
+            "usage: aevr check | serve | status [--json] | rules | baseline | alerts | audit | ack ID",
+        )),
     }
 }
 fn main() -> ExitCode {
