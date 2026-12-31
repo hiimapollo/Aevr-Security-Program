@@ -1,0 +1,89 @@
+use super::*;
+use rustix::net::{self, AddressFamily, SocketAddrUnix, SocketFlags, SocketType};
+use std::{io::Write, net::Shutdown, os::unix::net::UnixStream, time::Instant};
+
+const REQUEST: &[u8] = br#"{"v":1,"op":"status"}"#;
+const LIMIT: usize = 2048;
+fn authorize(peer: u32) -> io::Result<()> {
+    require(peer == geteuid().as_raw())
+}
+fn authenticate(s: &UnixStream) -> io::Result<()> {
+    authorize(net::sockopt::socket_peercred(s)?.uid.as_raw())?;
+    s.set_write_timeout(Some(Duration::from_millis(250)))
+}
+
+fn send(mut s: &UnixStream, bytes: &[u8]) -> io::Result<()> {
+    require(bytes.len() <= LIMIT)?;
+    s.write_all(&(bytes.len() as u32).to_be_bytes())?;
+    s.write_all(bytes)?;
+    s.shutdown(Shutdown::Write)
+}
+
+// One operation per connection. Half-close is mandatory to reject trailing data.
+fn receive(mut s: &UnixStream, max: usize) -> io::Result<Vec<u8>> {
+    let deadline = Instant::now() + Duration::from_secs(2);
+    let mut read = |mut buf: &mut [u8]| -> io::Result<()> {
+        while !buf.is_empty() {
+            let left = deadline.saturating_duration_since(Instant::now());
+            require(!left.is_zero())?;
+            s.set_read_timeout(Some(left))?;
+            let n = s.read(buf)?;
+            require(n > 0)?;
+            buf = &mut buf[n..];
+        }
+        Ok(())
+    };
+    let mut header = [0; 4];
+    read(&mut header)?;
+    let n = u32::from_be_bytes(header) as usize;
+    require(n > 0 && n <= max)?;
+    let mut bytes = vec![0; n];
+    read(&mut bytes)?;
+    s.set_read_timeout(Some(deadline.saturating_duration_since(Instant::now())))?;
+    require(s.read(&mut [0])? == 0)?;
+    Ok(bytes)
+}
+pub(super) fn respond(s: UnixStream, h: &Health) -> io::Result<()> {
+    authenticate(&s)?;
+    require(receive(&s, REQUEST.len())? == REQUEST)?;
+    send(&s, &serde_json::to_vec(h)?)
+}
+pub(super) fn status(json: bool) -> io::Result<u8> {
+    let m = fs::symlink_metadata(SOCKET)?;
+    require(private(&m, 0o600) && m.file_type().is_socket() && m.nlink() == 1)?;
+    let fd = net::socket_with(
+        AddressFamily::UNIX,
+        SocketType::STREAM,
+        SocketFlags::CLOEXEC | SocketFlags::NONBLOCK,
+        None,
+    )?;
+    net::connect(&fd, &SocketAddrUnix::new(SOCKET)?)?;
+    let s = UnixStream::from(fd);
+    s.set_nonblocking(false)?;
+    authenticate(&s)?;
+    send(&s, REQUEST)?;
+    let response = receive(&s, LIMIT)?;
+    require(
+        response.first() == Some(&b'{')
+            && response.iter().filter(|b| matches!(b, b'{' | b'[')).count() == 1,
+    )?;
+    let h: Health = serde_json::from_slice(&response)?;
+    require(h.sources <= 1 && h.retained <= 4096 && h.retained <= h.accepted)?;
+    let state = if h.healthy() { "healthy" } else { "degraded" };
+    if json {
+        println!(
+            "{}",
+            serde_json::json!({"v":1,"mode":"monitor-only","status":state,"coverage":h})
+        );
+    } else {
+        println!(
+            "{state} | monitor-only | sources {} | readable {} | storage_ok {} | invalid {} | gaps {} | limited {}",
+            h.sources, h.readable, h.storage_ok, h.invalid, h.gaps, h.limited
+        );
+    }
+    Ok(if h.healthy() { 0 } else { 2 })
+}
+#[test]
+fn foreign_uid_denied() {
+    assert!(authorize(geteuid().as_raw() ^ 1).is_err())
+}

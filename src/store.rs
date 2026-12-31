@@ -1,0 +1,208 @@
+//! Single writer. The cursor and all accepted records share one commit.
+use super::*;
+use crate::intake::{Batch, Cursor};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+const EVENTS: &str = "CREATE TABLE events(id INTEGER PRIMARY KEY, received INTEGER NOT NULL, code INTEGER NOT NULL CHECK(code BETWEEN 1 AND 4)) STRICT";
+const POSITION: &str = "CREATE TABLE position(id INTEGER PRIMARY KEY CHECK(id=1), dev INTEGER NOT NULL, ino INTEGER NOT NULL, offset INTEGER NOT NULL, skipping INTEGER NOT NULL CHECK(skipping IN (0,1)), accepted INTEGER NOT NULL, invalid INTEGER NOT NULL, gaps INTEGER NOT NULL) STRICT";
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+pub struct Store {
+    db: Connection,
+    cursor: Option<Cursor>,
+    last_prune: u64,
+    identity: (u64, u64),
+}
+
+fn safe_state(name: &str) -> io::Result<bool> {
+    match fs::symlink_metadata(name) {
+        Ok(m) => {
+            require(
+                m.is_file() && m.nlink() == 1 && private(&m, 0o600) && m.len() <= 8 * 1024 * 1024,
+            )?;
+            Ok(true)
+        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e),
+    }
+}
+fn identity() -> io::Result<(u64, u64)> {
+    require(safe_state("state.db")?)?;
+    let m = fs::symlink_metadata("state.db")?;
+    Ok((m.dev(), m.ino()))
+}
+impl Store {
+    pub fn open(h: &mut Health) -> Result<Self> {
+        let exists = safe_state("state.db")?;
+        require(!safe_state("state.db-wal")? && !safe_state("state.db-shm")?)?;
+        if safe_state("state.db-journal")? {
+            require(exists)?
+        }
+        let mut db = Connection::open_with_flags(
+            "state.db",
+            OpenFlags::SQLITE_OPEN_READ_WRITE
+                | OpenFlags::SQLITE_OPEN_CREATE
+                | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+        )?;
+        db.busy_timeout(Duration::from_millis(100))?;
+        db.execute_batch("PRAGMA trusted_schema=OFF;PRAGMA temp_store=MEMORY;PRAGMA cache_size=-512;PRAGMA synchronous=FULL;")?;
+        if !exists {
+            let tx = db.transaction()?;
+            tx.execute_batch(EVENTS)?;
+            tx.execute_batch(POSITION)?;
+            tx.execute_batch("PRAGMA user_version=1")?;
+            tx.commit()?;
+        }
+        let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        let schemas = db
+            .prepare("SELECT sql FROM sqlite_schema ORDER BY name")?
+            .query_map([], |r| r.get::<_, String>(0))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        require(version == 1 && schemas == [EVENTS, POSITION])?;
+        let integrity: String = db.query_row("PRAGMA quick_check(1)", [], |r| r.get(0))?;
+        require(integrity == "ok")?;
+        let mode: String = db.query_row("PRAGMA journal_mode", [], |r| r.get(0))?;
+        let size: u64 = db.query_row("PRAGMA page_size", [], |r| r.get(0))?;
+        let pages: u64 = db.query_row("PRAGMA max_page_count=2048", [], |r| r.get(0))?;
+        require(mode == "delete" && size == 4096 && pages == 2048)?;
+        let cursor = db
+            .query_row(
+                "SELECT dev,ino,offset,skipping,accepted,invalid,gaps FROM position WHERE id=1",
+                [],
+                |r| {
+                    h.accepted = r.get(4)?;
+                    h.invalid = r.get(5)?;
+                    h.gaps = r.get(6)?;
+                    Ok(Cursor {
+                        dev: r.get(0)?,
+                        ino: r.get(1)?,
+                        offset: r.get(2)?,
+                        skipping: r.get(3)?,
+                    })
+                },
+            )
+            .optional()?;
+        Ok(Self {
+            db,
+            cursor,
+            last_prune: 0,
+            identity: identity()?,
+        })
+    }
+
+    pub fn tick(&mut self, h: &mut Health) -> Result<()> {
+        require(identity()? == self.identity)?;
+        safe_state("state.db-journal")?;
+        require(!safe_state("state.db-wal")? && !safe_state("state.db-shm")?)?;
+        let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
+        let batch = if h.sources == 1 {
+            intake::collect(self.cursor).ok()
+        } else {
+            None
+        };
+        h.readable = batch.is_some();
+        h.pending_bytes = batch.as_ref().map(|b| b.pending);
+        h.limited = batch.as_ref().is_some_and(|b| b.limited);
+        let due = self.last_prune == 0
+            || now.abs_diff(self.last_prune) >= 30
+            || batch
+                .as_ref()
+                .is_some_and(|b| Some(b.cursor) != self.cursor);
+        if due && let Err(error) = self.commit(h, batch, now) {
+            h.pending_bytes = None;
+            self.last_prune = 0;
+            return Err(error);
+        }
+        Ok(())
+    }
+    fn commit(&mut self, h: &mut Health, batch: Option<Batch>, now: u64) -> Result<()> {
+        // Publish counters and offset only after SQLite confirms the commit.
+        let mut next = h.clone();
+        let mut cursor = self.cursor;
+        let tx = self.db.transaction()?;
+        if let Some(b) = batch {
+            let mut insert = tx.prepare("INSERT INTO events(received,code) VALUES(?,?)")?;
+            for code in &b.codes {
+                insert.execute(params![now, code])?;
+            }
+            next.accepted = next
+                .accepted
+                .checked_add(b.codes.len() as u64)
+                .ok_or(io::Error::from(io::ErrorKind::InvalidData))?;
+            next.invalid = next
+                .invalid
+                .checked_add(b.invalid)
+                .ok_or(io::Error::from(io::ErrorKind::InvalidData))?;
+            next.gaps = next
+                .gaps
+                .checked_add(u64::from(b.gap))
+                .ok_or(io::Error::from(io::ErrorKind::InvalidData))?;
+            let c = b.cursor;
+            tx.execute(
+                "INSERT OR REPLACE INTO position VALUES(1,?,?,?,?,?,?,?)",
+                params![
+                    c.dev,
+                    c.ino,
+                    c.offset,
+                    c.skipping,
+                    next.accepted,
+                    next.invalid,
+                    next.gaps
+                ],
+            )?;
+            cursor = Some(c);
+        }
+        tx.execute(
+            "DELETE FROM events WHERE received < ? OR id <=
+             (SELECT id FROM events ORDER BY id DESC LIMIT 1 OFFSET 4096)",
+            [now.saturating_sub(86400)],
+        )?;
+        (next.retained, next.last_event_unix) =
+            tx.query_row("SELECT count(*),max(received) FROM events", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })?;
+        tx.commit()?;
+        *h = next;
+        self.cursor = cursor;
+        self.last_prune = now;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rollback_after_insert() -> Result<()> {
+        let db = Connection::open_in_memory()?;
+        db.execute_batch(EVENTS)?;
+        db.execute_batch(POSITION)?;
+        let mut store = Store {
+            db,
+            cursor: None,
+            last_prune: 0,
+            identity: (0, 0),
+        };
+        let mut h = Health::default();
+        // Fallible integer conversion fails after event insertion, before cursor update.
+        let b = Batch {
+            cursor: Cursor {
+                offset: u64::MAX,
+                ..Cursor::default()
+            },
+            codes: vec![2],
+            invalid: 0,
+            gap: false,
+            pending: 0,
+            limited: false,
+        };
+        assert!(store.commit(&mut h, Some(b), 100).is_err());
+        assert!(store.cursor.is_none() && h.accepted == 0);
+        let rows: i64 = store
+            .db
+            .query_row("SELECT count(*) FROM events", [], |r| r.get(0))?;
+        assert_eq!(rows, 0);
+        Ok(())
+    }
+}
