@@ -1,6 +1,6 @@
 # Development roadmap
 
-Aevr is in early planning. The initial M0 design draft is complete and awaits review. The proposed first implementation step (M1.1) is an unprivileged Rust core, strict configuration validation, restricted local Unix-socket communication and functional status/configuration-check commands. Milestones are gates, not dates, and may change after design review. Public releases require explicit project-owner approval.
+M0 design is complete. M1.1 and part of M1.2 are available in the [developer preview](DEVELOPMENT.md). The [test record](EVIDENCE.md) covers isolated synthetic inputs. Dedicated collector isolation, full resource trials and VM qualification remain open. See the [detailed gates](MILESTONES.md). Public releases require explicit project-owner approval.
 
 | Stage | Work | Acceptance gate |
 | --- | --- | --- |
@@ -14,7 +14,7 @@ Aevr is in early planning. The initial M0 design draft is complete and awaits re
 
 ## Release philosophy
 
-Developer builds will be clearly marked experimental when they exist. A beta requires a meaningful test suite and documented limitations. A stable release requires defined acceptance criteria, security review, supported deployment guidance, upgrade and rollback testing and approval. No stage will be labeled as supported merely because a file or prototype exists.
+Developer builds are experimental. A beta requires a meaningful test suite and documented limitations. A stable release requires defined acceptance criteria, security review, supported deployment guidance, upgrade and rollback testing and approval. No stage will be labeled as supported merely because a file or prototype exists.
 
 ## Performance goals
 

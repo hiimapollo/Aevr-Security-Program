@@ -4,7 +4,7 @@
   <p><strong>Self-hosted server protection, with security and privacy built in from the start.</strong></p>
 
   <p>
-    <img alt="Development stage: planning" src="https://img.shields.io/badge/stage-planning-4a78e5?style=flat-square" />
+    <img alt="Development stage: M1 preview" src="https://img.shields.io/badge/stage-M1%20preview-4a78e5?style=flat-square" />
     <img alt="Target platform: Linux" src="https://img.shields.io/badge/target-Linux-293649?style=flat-square" />
     <img alt="Deployment: self-hosted" src="https://img.shields.io/badge/deployment-self--hosted-293649?style=flat-square" />
     <img alt="Release: not available" src="https://img.shields.io/badge/release-not%20available-64748b?style=flat-square" />
@@ -14,7 +14,7 @@
 </div>
 
 > [!IMPORTANT]
-> **Aevr is in its founding design phase.** This repository currently contains project documentation, not an installable security engine. There are no supported builds, downloads, performance benchmarks, or production protection guarantees yet. Do not treat Aevr as an active layer of server protection today.
+> **M1 developer preview.** Build from source to check configuration, query local health and observe one synthetic file. This experimental code provides no threat detection or enforcement. No supported release exists. See [developer instructions](docs/DEVELOPMENT.md) and [test evidence](docs/EVIDENCE.md).
 
 ## Overview
 
@@ -83,8 +83,8 @@ Linux servers are the initial target. Debian 13 and Ubuntu 24.04 LTS are the fir
 
 | Milestone | Focus | Status |
 | :--- | :--- | :--- |
-| M0 | Product specification, threat model, architecture and testing strategy | Draft complete; review pending |
-| M1 | Minimal unprivileged core, configuration, CLI and local collectors | Planned |
+| M0 | Product specification, threat model, architecture and testing strategy | Design complete |
+| M1 | Minimal unprivileged core, configuration, CLI and local collectors | Fixture preview in progress |
 | M2 | Explainable detection, alert lifecycle and file integrity | Planned |
 | M3 | Restricted enforcement, temporary actions and safe recovery | Planned |
 | M4 | Reverse-proxy and API integrations | Planned |
@@ -109,7 +109,7 @@ There is no announced release date. Each milestone must meet its verification cr
 
 Ideas, feedback and carefully scoped design discussions are welcome. Use the [issue tracker](https://github.com/hiimapollo/Aevr-Security-Program/issues) for non-sensitive bugs or proposals and read [CONTRIBUTING.md](CONTRIBUTING.md) first. Potential vulnerabilities belong in a private report, not a public issue.
 
-The project intends to make its implementation available under an open-source license; the final license has not yet been selected. Publication of this documentation does not by itself grant a software license.
+The project intends to make its implementation available under an open-source license; the final license has not yet been selected. Publication of this source and documentation does not by itself grant a software license.
 
 <div align="center">
 

@@ -1,6 +1,6 @@
 # Proposed architecture
 
-**Status: design proposal, not implemented.** The M0 design recommends a Rust core and bounded local SQLite persistence, pending review and implementation validation. Specific dependencies, schema contracts and platform integrations will be confirmed through architecture decisions and testing.
+**M1 developer preview.** A Rust core, owner-only Unix socket and SQLite fixture store are implemented. The table below describes the target architecture. See [current boundaries](DEVELOPMENT.md) and [detailed design](DESIGN.md).
 
 | Component | Responsibility | Privilege model |
 | --- | --- | --- |

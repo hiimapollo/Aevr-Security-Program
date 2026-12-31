@@ -4,7 +4,7 @@
 A proposed self-hosted, local-first server protection platform from Orvyn Corporation.
 
 ### Can I download it now?
-No. The public repository currently documents the design. There is no installable or production-ready release.
+Experimental source is available for local fixture testing. There is no installable or production-ready release.
 
 ### Is it a hosting service?
 No. Aevr is intended to be installed alongside infrastructure that you administer.
@@ -28,13 +28,13 @@ No. The intended integration preserves existing rules and works alongside establ
 Only explicitly configured, security-relevant events with redaction and bounded retention. No default export of raw traffic, credentials or private application data.
 
 ### Will it have a dashboard?
-An optional authenticated local dashboard is planned. A CLI is part of the initial core plan.
+An optional authenticated local dashboard is planned. The CLI supports check, serve and status.
 
 ### How much RAM will it use?
-No measurements are available. Lightweight operation is a design requirement, and resource usage will be reported using actual repeatable tests.
+See the [short diagnostic sample](EVIDENCE.md). Lightweight operation is a design requirement, and resource usage will be reported using actual repeatable tests.
 
 ### Is it open-source?
-An open-source implementation release is intended; the final license is pending. No implementation is currently published here.
+An open-source implementation release is intended; the final license is pending. Public source visibility grants no general license.
 
 ### When will it release?
 There is no announced date. Release decisions depend on milestone evidence and security review.

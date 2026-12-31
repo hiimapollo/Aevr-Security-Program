@@ -1,0 +1,41 @@
+# Threat model v0.1
+
+Protect management access, service availability, host policy, evidence confidentiality, release authenticity and truthful coverage. Assume hostile event contents, local users, network clients and external destinations. Assume one collector, UI account or dependency may fail independently. Trust the administrator, OS enforcement, kernel, hypervisor and verified installation chain for their stated roles. Compromised root, kernel or hypervisor can forge observations, disable controls and erase local audit. Recovery then requires independent evidence and a trusted rebuild.
+
+Read the [data flow](DESIGN.md) with this register. Each row names the regression evidence required before enabling that boundary.
+
+| Boundary and abuse | Required control | Negative test and residual risk |
+|---|---|---|
+| Producer → collector, forged or malformed events | Allowlist typed fields, escape terminal controls, constrain size and rate, bind provenance to actual source | Invalid UTF-8, secret canaries, duplicate offsets and extreme nesting never escape. A valid lie still fits a valid schema |
+| Local user → files, path substitution or policy tampering | Root-owned non-writable ancestors and code, no runtime plugins, descriptor-relative opens, validate owner/type after open | Swap symlinks during rotation and reload. Refuse unsafe files. A trusted writer can still omit events |
+| Client → socket, impersonation or replay | Peer credentials, endpoint-specific authorization, bounded framing, one-time challenges and generation checks | Wrong UID, reused requests, partial frames and stale boot IDs produce zero mutations. A stolen UID retains its granted rights |
+| Collector or core → helper, escalation or lockout | Independent policy ceiling, protected peers, scoped leases, rate caps, separate revoke and audited dry run | Simulate compromised core requesting protected targets and expiry extensions. A compromised core could still disrupt allowed peers within limits |
+| Proxy → identity, forged headers or shared IP | Verify full trust path and distinguish client from transport peer. Uncertain cases remain observational | Mixed families, direct spoofed headers, shared egress and stale edge inventory yield no host actions. Trusted proxy compromise can misattribute |
+| Input → resources, high cardinality or stalled consumers | Bounded queues, work quotas, cgroups, limited storage and visible loss | Saturate one source while querying health. Evidence may be incomplete and decisions must reflect that |
+| Browser → UI, stolen session, CSRF or stored injection | Local authentication, short sessions, per-object authorization, output encoding and origin checks | Cross-origin writes, expired roles, hostile evidence and ID substitution denied or inert. Stolen active sessions retain limited rights |
+| Notifier → destination, SSRF or secret leakage | Fixed approved HTTPS destinations, verified TLS, no redirects, egress filtering and payload minimization | Reject local, private, link-local, metadata and mixed DNS answers including mapped addresses. Recipient can retain delivered data |
+| Builder → host, malicious package or downgrade | Locked reviewed dependencies, isolated builds, signed manifest, independent verification and rollback floor | Modified artifact, unknown key and expired metadata rejected. Compromised signing authority needs out-of-band revocation |
+
+## Mandatory controls
+
+Use umask 0077 for private writes, state directories 0700 and files 0600. Grant explicit group access only to selected sockets and read-only config. Write to exclusive temporary files in the same trusted directory, validate, sync, atomically rename and sync the directory. Never evaluate shell text or dynamically load writable code. No production secrets in arguments, URLs, diagnostics, fixtures or repository. Use OS credential delivery or protected files, distinct scopes and identities, explicit revocation and tested rotation. Disable secret-bearing core dumps.
+
+For M5, serve only on loopback HTTPS with a validated local origin and administrator-provisioned trust. Disable UI if trust setup fails. Use mature authentication and session libraries, unique locally provisioned credentials, no shared defaults, bounded login attempts and server-side roles checked on every request. Keep browser sessions read-only initially. Attribute dashboard requests to the gateway and authenticated subject separately. Require independent admin CLI authorization for changes. Restrict Host and Origin, CSRF tokens for state changes including logout, Secure HttpOnly SameSite cookies, session rotation on login, 15-minute idle and 8-hour absolute expiry, immediate revocation, restrictive CSP without inline script, frame denial and no credentials in browser storage.
+
+Notifier is disabled by default. Validate all resolved addresses on each delivery, connect only to a checked address while verifying the original hostname, apply egress restrictions independently. Use one scoped secret per endpoint in protected headers, a 3-second deadline, at most three attempts with jitter and a 100-item bounded outbox. Show delivery loss. Never forward raw evidence. Future remote control requires a separate threat review, explicit enrollment, unique rotatable device identities, mutually authenticated TLS, revocation, replay protection, per-action grants and cross-tenant denial tests.
+
+## Failure decisions
+
+| Fault | Traffic and control behavior | Recovery evidence |
+|---|---|---|
+| Missing source, parser crash, overload, clock jump | Preserve traffic. Suspend affected new actions because windows are unreliable | Mark blind interval, rebuild a complete window using monotonic time, report wall-clock uncertainty |
+| Disk full, corruption or audit failure | Refuse new changes requiring durable intent. Permit emergency revoke even if recording fails | Surface audit gap, verify recovered store and reconcile before resuming |
+| Helper unavailable, partial shutdown or ownership conflict | No new restrictions. Existing leases expire independently. Never report cached state as verified | Inspect kernel state on return, show unknown until verified, require operator review on conflicts |
+| Invalid policy, UI auth failure or upgrade mismatch | Deny privileged operations. Keep independent services and existing proxy config running | Restore validated compatible snapshot, recheck generation and access before enabling |
+| Proxy or notification adapter down | No new config pushes. Previously installed native limits may continue. Delivery failures cannot stall ingestion | Expose stale adapter and last success. Verify actual config or roll back explicitly |
+
+Local audit is sensitive and mutable by its writer. Record actor, time, reason, target, revision, result and correlation ID without secret values. Separate helper records from core records. Show retention gaps and purge events. Do not promise tamper-proof history.
+
+## Review basis
+
+Use [NIST SSDF 1.1, final SP 800-218](https://csrc.nist.gov/pubs/sp/800/218/final) as a process baseline. Assign ownership and tools in M0 (PO), protect builds and releases (PS), review design, code and verification evidence each milestone (PW), then triage reports, remediate and record root causes (RV). Map applicable [OWASP ASVS 5.0.0](https://asvs.owasp.org/) Level 2 requirements to versioned IDs, tests, results and justified exclusions before M5 acceptance, especially validation, browser controls, APIs, authentication, session management, authorization, TLS and logging. These are review targets. No compliance claim. Reopen this register on any new privilege, source, transport, retention or distribution change.
