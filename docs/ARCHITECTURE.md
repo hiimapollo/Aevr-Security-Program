@@ -1,6 +1,6 @@
 # Proposed architecture
 
-**M1 developer preview.** A Rust core, owner-only Unix socket and SQLite fixture store are implemented. The table below describes the target architecture. See [current boundaries](DEVELOPMENT.md) and [detailed design](DESIGN.md).
+**M2 developer preview.** The core owns storage and polling. Two bounded threads serve read-only health snapshots. A trusted supervisor may pass a read-only file from a separate producer. The CLI reads local SQLite reports and requires an exclusive offline lock for changes. The table below describes the target architecture. See [current boundaries](DEVELOPMENT.md) and [detailed design](DESIGN.md).
 
 | Component | Responsibility | Privilege model |
 | --- | --- | --- |

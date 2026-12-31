@@ -19,7 +19,7 @@ A required cloud account is not part of the design. Local operation comes first.
 No. Host-level safeguards can reduce certain abusive application requests, but they cannot restore connectivity when an upstream connection is saturated. Provider-side mitigation remains necessary.
 
 ### Will it block IP addresses automatically?
-The design defaults to monitoring and explaining. A separately enabled enforcement policy may take scoped, temporary defensive actions with allowlists, expiry and rollback.
+No. The current binary has no enforcement mode. A separate disposable test checks NGINX rate limiting.
 
 ### Does it replace existing firewalls or platform security?
 No. The intended integration preserves existing rules and works alongside established defensive controls.
@@ -28,10 +28,13 @@ No. The intended integration preserves existing rules and works alongside establ
 Only explicitly configured, security-relevant events with redaction and bounded retention. No default export of raw traffic, credentials or private application data.
 
 ### Will it have a dashboard?
-An optional authenticated local dashboard is planned. The CLI supports check, serve and status.
+An optional authenticated local dashboard is planned. The CLI supports check, serve, status, rules, baseline, alerts, audit and offline ack.
+
+### Can it scan for viruses or manage other devices?
+No. It checks a single selected file against its baseline. Scanner status is unavailable and definitions are unknown. [Pairing](PAIRING.md) is a design only.
 
 ### How much RAM will it use?
-See the [short diagnostic sample](EVIDENCE.md). Lightweight operation is a design requirement, and resource usage will be reported using actual repeatable tests.
+See the [short diagnostic sample](M2-EVIDENCE.md). Lightweight operation is a design requirement, and resource usage will be reported using actual repeatable tests.
 
 ### Is it open-source?
 An open-source implementation release is intended; the final license is pending. Public source visibility grants no general license.

@@ -21,8 +21,8 @@ Proposed CLI contracts follow. Commands are design examples only.
 | `aevr check` | Validate local config offline and identify invalid fields without echoing values | M1 |
 | `aevr status --json` | Inspect version, source access, freshness, loss, storage pressure and actual mode | M1 |
 | `aevr alerts`, `aevr explain ID` | Review evidence, rule revision, uncertainty, affected scope and resolution history | M2 |
-| `aevr policy preview` | Inspect affected service, exclusions, expiries and projected decisions against bounded recent observations | M3 |
-| `aevr actions`, `aevr revoke ID` | Compare live state to intent and undo one owned action | M3 |
+| `aevr policy preview` | Inspect affected service, exclusions, expiries and projected decisions against bounded recent observations | Deferred |
+| `aevr actions`, `aevr revoke ID` | Compare live state to intent and undo one owned action | Deferred |
 | `aevr diagnostics`, `aevr purge` | Preview a sanitized local export or confirm scoped deletion and see what remains | M2 |
 
 Use stable versioned JSON and human-readable output. Separate unreachable, degraded and healthy exit states. Make absence of samples explicit. No automatic upload. Show export field names and time range before writing a private file. Explain backup retention and that logical deletion cannot promise physical erasure.

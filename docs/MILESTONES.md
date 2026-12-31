@@ -1,6 +1,6 @@
 # Roadmap v0.1 and verification plan
 
-As of the M1 developer preview, M0 design is complete. The targets below remain acceptance criteria. See [current evidence](EVIDENCE.md) for results and open items.
+See [M2 evidence](M2-EVIDENCE.md) and [M1 history](EVIDENCE.md). The targets below remain acceptance criteria. The current roadmap moves device pairing into M3 and defers privileged enforcement.
 Versions below are internal targets, not released packages. Each gate requires a reproducible record of revision, environment, test inputs, expected and actual results, limitations, reviewer and unresolved risks. A skipped required check leaves the gate open. Owner approves scope and release. Implementer supplies evidence. An independent reviewer evaluates privileged paths before activation. No live service tests.
 
 ## M0 · design v0.1
@@ -25,7 +25,11 @@ Deliver authentication failures and login changes, selected file integrity, serv
 
 Verify bounded deduplication, confidence explanations, resolution history, redacted diagnostics, explicit purge, rejected invalid rules and no privileged action path. Test harmless edits, renames, symlinks and unstable files. Run property tests and at least 30 minutes of bounded fuzzing per parser and IPC decoder with zero unresolved crashes, hangs or cap violations. Retain minimized synthetic regressions.
 
-## M3 · 0.3.0 temporary prevention
+## M3 · device trust and pairing
+
+Design only. Follow [device trust gates](PAIRING.md). No LAN interaction, automatic discovery, account changes or remote commands are part of M2.
+
+## Deferred · temporary prevention
 
 Begin with a fake backend and preview. Require independent code and privilege review before enabling the real backend even in test VMs. Use disposable isolated VMs with console recovery and a separate management path. Never touch the developer firewall.
 

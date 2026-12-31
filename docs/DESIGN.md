@@ -49,7 +49,7 @@ M2 uses typed comparisons and fixed time windows only. Validate rule version, fi
 
 AlertV1 holds ID, rule revision, first/last UTC, confidence and rationale, masked evidence, count, coverage gaps and disposition. Merge by rule, subject and service for five minutes. Limit new alerts to 60/minute globally and summarize overflow. Open → acknowledged → resolved, with explicit operator confirmation for incidents. Audit actor, time, reason, outcome and revision for transitions. Never turn suspicion into an incident automatically.
 
-## M3 temporary leases
+## Deferred temporary leases
 
 1. Require local enablement, a reviewed preview for the exact revision, management exclusions for both families, verified recovery access and a healthy audit sink. Start with one directly exposed non-management TCP service. Exclude SSH, management peers, local addresses, trusted proxies, shared/NAT and uncertain attribution. Unknown topology blocks activation.
 2. Helper checks its own root-owned policy and accepts only a single canonical unicast host, approved service ID, rule ID, evidence reference and bounded TTL. Never accept ranges, ports supplied by clients or commands. Initially cap at 10 additions/minute, 128 active, 5 minutes maximum with no automatic renewal. Reserve a separate revoke path. Record intent before mutation.

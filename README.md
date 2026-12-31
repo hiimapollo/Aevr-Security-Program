@@ -4,7 +4,7 @@
   <p><strong>Self-hosted server protection, with security and privacy built in from the start.</strong></p>
 
   <p>
-    <img alt="Development stage: M1 preview" src="https://img.shields.io/badge/stage-M1%20preview-4a78e5?style=flat-square" />
+    <img alt="Development stage: M2 preview" src="https://img.shields.io/badge/stage-M2%20preview-4a78e5?style=flat-square" />
     <img alt="Target platform: Linux" src="https://img.shields.io/badge/target-Linux-293649?style=flat-square" />
     <img alt="Deployment: self-hosted" src="https://img.shields.io/badge/deployment-self--hosted-293649?style=flat-square" />
     <img alt="Release: not available" src="https://img.shields.io/badge/release-not%20available-64748b?style=flat-square" />
@@ -14,7 +14,7 @@
 </div>
 
 > [!IMPORTANT]
-> **M1 developer preview.** Build from source to check configuration, query local health and observe one synthetic file. This experimental code provides no threat detection or enforcement. No supported release exists. See [developer instructions](docs/DEVELOPMENT.md) and [test evidence](docs/EVIDENCE.md).
+> **M2 monitor-only developer preview.** Build from source to review local alerts from normalized events, selected NGINX logs and a single file baseline. No automatic blocking, antivirus engine, remote access or supported release. Use a fresh disposable workspace. See [developer instructions](docs/DEVELOPMENT.md) and [test evidence](docs/M2-EVIDENCE.md).
 
 ## Overview
 
@@ -30,6 +30,14 @@ Aevr's goal is to bring host monitoring, explainable security alerts and careful
 | **Transparent protection** | Every alert and proposed action has a visible reason and supporting evidence. |
 | **Safe to operate** | Monitor-only defaults, temporary enforcement, allowlists, recovery and rollback. |
 | **Honest coverage** | Expose limitations, unavailable collectors and failed actions rather than hiding them. |
+
+## Available for testing
+
+- Review unusual logins, repeated denials and public listener changes from explicitly supplied observations.
+- Compare request volume, failures and latency by route. Client attribution requires an explicit trust setting.
+- Verify a selected file against an approved SHA-256 and metadata baseline. Inspect coverage, acknowledge alerts offline and export redacted JSON locally.
+
+[Try a three-event walkthrough](docs/DEVELOPMENT.md#walk-through-a-finding). Findings are prompts for investigation. The preview does not automatically observe a machine or diagnose an infection.
 
 ## Planned protection
 
@@ -84,10 +92,10 @@ Linux servers are the initial target. Debian 13 and Ubuntu 24.04 LTS are the fir
 | Milestone | Focus | Status |
 | :--- | :--- | :--- |
 | M0 | Product specification, threat model, architecture and testing strategy | Design complete |
-| M1 | Minimal unprivileged core, configuration, CLI and local collectors | Fixture preview in progress |
-| M2 | Explainable detection, alert lifecycle and file integrity | Planned |
-| M3 | Restricted enforcement, temporary actions and safe recovery | Planned |
-| M4 | Reverse-proxy and API integrations | Planned |
+| M1 | Minimal unprivileged core, configuration, CLI and local collectors | Core tested, platform qualification open |
+| M2 | Explainable detection, request anomalies and file integrity | Partial developer preview |
+| M3 | Opt-in local discovery and authenticated device pairing | Design only |
+| M4 | Reverse-proxy and API controls | Isolated fixtures only |
 | M5 | Local dashboard, notifications and administration | Planned |
 | M6 | Packaging, performance testing, security review and release readiness | Planned |
 

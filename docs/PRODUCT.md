@@ -29,4 +29,4 @@ Start with Linux servers running administrative services under systemd. Debian/U
 - No guarantee that a host agent can survive an already compromised root account, kernel or hypervisor.
 - No substitute for upstream volumetric DDoS mitigation, application security, patches or backups.
 - No default interception of encrypted traffic, collection of credentials, or export of raw request bodies.
-- No current production support. The developer preview accepts synthetic fixtures only.
+- No current production support. The monitor-only preview has been exercised with synthetic feeds and a local NGINX fixture.

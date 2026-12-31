@@ -1,16 +1,25 @@
 # Development roadmap
 
-M0 design is complete. M1.1 and part of M1.2 are available in the [developer preview](DEVELOPMENT.md). The [test record](EVIDENCE.md) covers isolated synthetic inputs. Dedicated collector isolation, full resource trials and VM qualification remain open. See the [detailed gates](MILESTONES.md). Public releases require explicit project-owner approval.
+The [M2 preview](DEVELOPMENT.md) adds eleven local review rules and a separate producer UID option. The [test record](M2-EVIDENCE.md) covers synthetic events, a minimal Linux guest and an isolated NGINX fixture. Production collector packaging, scanner integration, full resource trials and distro qualification remain open. See the [detailed gates](MILESTONES.md). Public releases require explicit project-owner approval.
 
 | Stage | Work | Acceptance gate |
 | --- | --- | --- |
 | M0 · Foundation | Product scope, architecture, threat model, platform assumptions, language and dependency decisions | Reviewed design, scoped components and a concrete test plan |
 | M1 · Core | Strict configuration, unprivileged runtime, bounded local storage, health and read-only collector | Unit and isolated deployment checks; documented permissions and resource measurements |
 | M2 · Detection | Rules, authentication monitoring, integrity findings and alert lifecycle | Explainable results, malformed-input tests, false-positive tests and monitor-only defaults |
-| M3 · Enforcement | Restricted helper, policy dry run, temporary defensive actions | Isolated firewall coexistence, expiry, rollback, restart and management-access checks |
+| M3 · Paired devices | Opt-in discovery and explicit pairing design | Separate review of consent, scoped access, mutual authentication, revocation and isolation |
 | M4 · Web and API | Supported reverse-proxy adapters, resource and rate controls | Benign bounded local load tests, correct proxy identity and real availability measurements |
 | M5 · Operator experience | CLI refinement, optional local dashboard and notifications | Authentication, authorization, privacy, keyboard accessibility and recovery checks |
 | M6 · Release readiness | Packages, upgrade/uninstall, security review, SBOM, signing and docs | Repeatable evidence, published known limitations and verified platform support |
+
+## Current work and next decision
+
+- **M2-A** accepts bounded normalized inputs. Add reviewed journal export and listener adapters before advertising OS-level coverage.
+- **M2-B** observes routes and tests native NGINX behavior in isolation. Operator-approved production configuration, automatic expiry, rollback and independent availability checks are still required.
+- **M2-C** checks a single baseline. Next, qualify a maintained local scanner with explicit operator consent, provenance checks and resource limits in a disposable guest. No removal or quarantine.
+- **M2-D** provides CLI coverage, rule previews, redacted exports, audit and offline acknowledgement. Package inventory, incident resolution, purge and dashboard remain future work.
+
+[Device trust design](PAIRING.md) is preparation only. The original temporary firewall helper proposal is deferred and requires independent review. No remote or privileged execution is authorized by this roadmap.
 
 ## Release philosophy
 

@@ -1,10 +1,12 @@
-# M1 developer preview
+# M2 monitor-only developer preview
 
-Use only disposable Linux fixtures. This program observes a local test file. It cannot detect compromise, stop traffic or scan for malware. No system service, privileged helper, remote API, telemetry, installer or update channel is included. License selection is pending.
+Aevr can flag unusual patterns in one authorized input and changes to one selected file. Findings need operator review. There is no network listener, automatic response, antivirus scanner, installer, remote management, telemetry or production support. License pending.
 
-## Reproduce
+**Start in a new disposable directory.** M2 extends the SQLite schema and refuses an M1 database. It does not upgrade or erase existing state. Keep the [M1 branch](https://github.com/hiimapollo/Aevr-Security-Program/tree/dev/m1-core) and its state separate.
 
-From the repository root use Rust stable with rustfmt and Clippy, a C compiler for bundled SQLite and a linker. The container tests use Python 3 with sqlite3, Bubblewrap, Linux user namespaces, procfs and a Debian-style merged /usr. They mount /usr read-only and use a private 8 MiB tmpfs and isolated network. Never run the Python matrix outside that harness. Build as a normal user.
+## Build and verify
+
+Use an ordinary Linux account, stable Rust with rustfmt and Clippy, a C compiler and a linker. Cargo.lock pins the build. The Bubblewrap harness requires Python 3 with sqlite3, enabled user namespaces, a merged /usr and procfs. It mounts /usr, tests and the binary read-only, isolates networking and creates a disposable 8 MiB tmpfs. Run the suites through the harness only.
 
 ```sh
 cargo fmt --check
@@ -13,48 +15,106 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 sh tests/container.sh smoke
 sh tests/container.sh matrix
-sh tests/container.sh idle
+sh tests/container.sh hardening
+sh tests/container.sh detection
+sh tests/container.sh metrics
 ```
 
-The lockfile fixes the tested crate graph. Review updates before rebuilding. rustix provides kernel credentials and Unix interfaces, signal-hook sets shutdown flags, serde and its format libraries decode strict types, and rusqlite provides transactions. Bundling pins SQLite but requires tracking native patches separately. The application forbids unsafe Rust. Dependencies include native and unsafe code.
+For the optional integration checks, point the following variables at verified local executables. Neither harness installs software. Use a disposable test environment. The minimal User-Mode Linux harness also requires x86_64 glibc, cpio, BusyBox, setpriv and socat. It builds a temporary initramfs containing test binaries and their libraries. Never run its init script on the host.
 
-## Try the CLI
+```sh
+NGINX=/usr/sbin/nginx sh tests/container.sh proxy
+UML_KERNEL=/usr/bin/linux.uml sh tests/uml/run.sh
+```
 
-Inside an authorized disposable Linux guest with the build available, run this from the repository root. Use a trusted local filesystem. Keep the binary outside the state directory.
+## Walk through a finding
+
+In a disposable Linux guest, start at the repository root. Use a dedicated unprivileged UID, a trusted local filesystem and stable parents. No production logs or real credentials.
 
 ```sh
 bin="$PWD/target/debug/aevr"
 umask 077
 work=$(mktemp -d) || exit 1
 cd "$work" || exit 1
-printf 'version=1\nsource="fixture"\n' > aevr.toml
+printf 'version=1\nsource="normalized"\nauth_threshold=3\nintegrity=true\n' > aevr.toml
 : > events.jsonl
+printf 'approved fixture\n' > watched.bin
 "$bin" check || exit 1
+"$bin" rules
+"$bin" baseline || exit 1
 "$bin" serve &
 job=$!
-```
-
-Wait for the first healthy status before appending. Initial attachment skips existing bytes.
-
-```sh
-"$bin" status
-printf '%s\n' '{"v":1,"kind":"auth","outcome":"failure"}' >> events.jsonl
 sleep 1
 "$bin" status --json
-kill -TERM "$job"
-wait "$job"
 ```
 
-Expect one accepted event. Stop before disposing of the guest. State persists between runs. Omit the source line for core-only operation. Then coverage is degraded by design.
+Wait for readable=true and integrity=match. First attachment starts at EOF. Append only after coverage starts.
 
-## Contracts and limits
+```sh
+for i in 1 2 3; do
+  printf '{"v":2,"at":%s,"kind":"auth","peer":"192.0.2.7","account":12,"success":false}\n' "$(date +%s)" >> events.jsonl
+done
+sleep 1
+"$bin" alerts
+kill -TERM "$job"
+wait "$job"
+"$bin" ack 1
+"$bin" audit
+```
 
-- The current directory must be private (0700) and owned by the caller. Use a dedicated trusted UID with no capabilities. Do not share this UID or grant another writer access. Refuse root, changed effective IDs and effective or permitted capabilities. Use fixed filenames only. Inputs are single-link regular files owned by the caller, mode 0600, opened read-only without following symlinks. No production data. Keep the directory and ancestors stable. SQLite opens filenames internally, so an adversary controlling the same UID or parent directory is outside this boundary.
-- Config is a restricted flat TOML subset up to 65,536 bytes. Only version 1 and optional source "fixture" are supported. Brackets, braces and dots are rejected even in comments. Restart for changes. Check validates config offline. Exit codes are 0 for success, 2 for degraded status, 3 for unavailable service or state and 4 for invalid setup or usage. Errors are fixed JSON diagnostics on stderr.
-- The only socket operation is the exact UTF-8 payload `{"v":1,"op":"status"}` with a four-byte big-endian length and write half-close. Both ends check kernel peer UID. Reply is flat health JSON up to 2 KiB. CLI adds version, mode and status. A serial responder uses a two-second read budget, bounded writes and listen backlog 16. Slow same-UID peers can delay polling. No arbitrary RPC, ingest endpoint or group access.
-- One in-process reader polls events.jsonl roughly every 200 ms, faster during backlog. Each pass reads at most 64 KiB and handles up to 128 lines, each at most 8 KiB before newline. Extra work stays in the source file. The producer must bound that file. Only v=1, kind auth/service and outcome success/failure are accepted. Represent them by codes 1–4 in auth-success, auth-failure, service-success, service-failure order. No raw fields are stored. Oversize lines count once and are skipped through newline. Partial ordinary lines wait for completion.
-- SQLite stores receipt seconds and codes with cursor and aggregate counters in one transaction. Keep up to 4,096 rows and prune records older than 24 hours at intake or roughly every 30 seconds while running. The 8 MiB page limit excludes rollback journal and input. Private storage needs extra room for both. Logical deletion does not securely erase pages. Counters and cursor persist beyond row retention.
-- Readable means accessible on last poll. Last event is newest retained receipt time. Limited means work was deferred. Pending bytes include partial lines. Invalid input or observed gaps keep status degraded for that database. No source, unreadable source, backlog or storage error also degrades status. Startup refuses unexpected schema or corrupt state. Retain damaged state privately for diagnosis. After write failure, restore space or access and verify committed counters before trusting coverage.
-- Rotation or observed shrink restarts at zero with a gap counter. Rapid truncate-and-regrow, inode reuse, outages and discarded old tails can hide loss. No exact loss estimate or replay-proof identity. Wall clock changes affect retention. Single-process polling and synchronous disk I/O can delay status or shutdown. There is no hard CPU or memory sandbox in the binary.
+Expect auth.fail.v1 and a local acknowledgement. The example uses a fresh database whose first finding has ID 1. Review IDs before acknowledging. The owner can read alerts or audit as JSON during operation. Use a private output file and restrictive umask for deliberate exports. Acknowledgement requires the service to be stopped and never implies resolution. No background upload.
 
-See [test evidence](EVIDENCE.md), [target architecture](DESIGN.md), [product decisions](PRODUCT-PLAN.md) and [threat model](THREAT-MODEL.md). The target design includes future components.
+## Configuration and coverage
+
+| Setting | Meaning |
+| --- | --- |
+| version | Required integer 1. Flat TOML up to 65,536 bytes. Unknown keys, dotted keys, braces and brackets rejected. |
+| source | Omit for no event input. "fixture" accepts legacy v1 auth/service outcomes without threat rules. "normalized" accepts v2 and the v3 proxy format below. |
+| producer_uid | Optional different nonroot UID. A trusted supervisor must supply a read-only regular file on stdin owned by this UID, mode 0600, one link. No path access needed. Unlink degrades coverage. Restart with a fresh descriptor for rotation. |
+| integrity | Default false. Selects only watched.bin. Run baseline once offline to approve content and metadata. |
+| auth_threshold | Normalized mode only. 3–20, default 5. |
+| retention_hours | 1–24, default 24. Applies to events, alerts and audit while running. |
+| direct | Default false. Enable only for verified direct traffic with no CDN, shared edge or reverse proxy. |
+| proxy | One canonical immediate proxy IP, mutually exclusive with direct. The trusted adapter must supply a validated client field for this peer. |
+
+Use 0700 for the working directory and 0600 for individual inputs, all owned by the runtime UID except the explicit handoff. No symlinks or hard-linked inputs. The process checks actual descriptors and refuses root, mismatched effective IDs and permitted or effective capabilities. The default single-UID fixture mode does not isolate producers. Even in handoff mode parsing shares the core process. A same-UID adversary, compromised supervisor, root or kernel can tamper with state. An inherited descriptor remains readable after a path rename, so supervise rotations explicitly.
+
+Check validates configuration offline. Rules previews compiled definitions and disk settings. Restart after edits. Drift sets restart_required and the old policy stays active. A detected wall clock discontinuity over five seconds or backward movement pauses ingestion until restart. Exit 0 means successful operation or available coverage, 2 means degraded status, 3 means unavailable operation and 4 means invalid setup or usage. Errors use fixed JSON messages. Roll back by stopping the preview and returning to the untouched M1 workspace.
+
+Read status --json for actual coverage. A healthy poll can coexist with open alerts. Check unacknowledged, rules_active, readable, integrity, limited, gaps, interruptions, dropped_keys, low_space, source_oversize and restart_required. The built-in rule revision appears in each rule ID. No live rule feed or scanner definitions exist. last_poll_ms and uptime_ms are monotonic since service start. snapshot_age_ms over 1,500 marks a snapshot stale. Last event time is receipt time of the newest retained event. A readable but quiet file alone cannot prove that an upstream writer is alive.
+
+## Input contract
+
+One UTF-8 JSON object per line in events.jsonl or the handed-off file. No extra fields. For v2, include v=2 and at as current Unix seconds in every record. Reject future records and records older than 30 seconds. Freshness is checked at intake. Signals use bounded, monotonic arrival windows. Delayed delivery can compress observations. Repeated lines count as distinct events.
+
+| kind | Additional required fields | Review signal |
+| --- | --- | --- |
+| auth | peer IP, account integer alias 1–65535, success boolean | Repeated failures per origin/account in 60s, success following a burst, or changed origin after two successes within an hour |
+| listener | port 1–65535, public boolean | Observed private to public TCP exposure within an hour |
+| remote | peer IP, port 1–65535, denied boolean | Five denials for one origin and port in 60s |
+| request | peer IP, route login/api/admin, status 100–599, ms 0–300000, optional validated client IP | Client bursts, aggregate volume, error ratio and latency |
+
+No direct SSH journal or listener discovery is performed. Trust only a controlled writer. No passwords, usernames, bodies, cookies, URLs, free-form commands or raw headers. Legacy example for fixture mode only is `{"v":1,"kind":"service","outcome":"success"}`.
+
+### NGINX log adapter
+
+This v3 format represents direct transport metadata for a selected login location. Use a literal route label per selected location. Validate integration and rotation independently before any operational use.
+
+```nginx
+log_format aevr_login escape=json '{"v":3,"peer":"$remote_addr","time":"$msec","duration":"$request_time","route":"login","status":$status}';
+```
+
+Use the [NGINX access log variables](https://nginx.org/en/docs/http/ngx_http_log_module.html) only when their provenance is known. Rewritten remote addresses may conceal the edge. A single trusted proxy must supply the actual transport peer and an independently validated client. Never copy an untrusted forwarding header. Unknown chains and multi-edge deployments should remain aggregate-only. Without explicit attribution settings Aevr uses only route totals. IPv4-mapped IPv6 peers are canonicalized. Shared addresses can represent many legitimate clients.
+
+Admin is excluded. The ten-second login/API thresholds are 12/40 attributed requests or 100/400 aggregate requests. At ten or more requests, 60% HTTP errors or 50% taking at least two seconds raise separate findings. These are fixed windows anchored on the first observation. Review route baselines, shared clients and service capacity before considering a native dry run. The [isolated test](../tests/proxy.py) exercises [NGINX request limits](https://nginx.org/en/docs/http/ngx_http_limit_req_module.html) and [conditional response headers](https://nginx.org/en/docs/http/ngx_http_headers_module.html). Its synthetic peer and test rate are unsuitable for deployment. Aevr never applies a limit. Application observations cannot restore saturated upstream bandwidth.
+
+## State, privacy and failure modes
+
+- One writer and two fixed status responders. A 0600 Unix socket checks peer UID at both ends. The only request is the exact bytes of `{"v":1,"op":"status"}`, prefixed by a four-byte big-endian length and followed by write half-close. Two-second read budget, bounded writes, 16 backlog, 2 KiB maximum reply. Two stalled clients can still delay status. Blocking filesystem calls can delay shutdown.
+- Poll every 200 ms normally, 25 ms during backlog and one second after storage errors. Read up to 64 KiB and 128 records per pass. Cap lines at 8 KiB. Partial lines wait. Oversize lines count once. Reject source files above 16 MiB. The producer must rotate them. Up to 512 in-memory keys. Counts of dropped key updates and interruptions cover this process lifetime. A restart loses correlation history.
+- Device, inode, offset, discard state and a SHA-256 digest of up to 256 preceding bytes accompany the transactional checkpoint. A changed checkpoint restarts from zero and records a gap. Rotation can lose unread tail data. Identical suffixes, missed rotations and same-UID interference can hide replacement. The digest is sensitive and has no authentication guarantee.
+- The database has a ceiling of 2,048 pages of 4 KiB. Journal storage is additional. Refuse writes during polling below 128 KiB available. SQLite journals, logs, input and exports require separate filesystem quotas. Address space is capped at 256 MiB, open descriptors at 64 and core dumps at zero. No cgroup CPU guarantee. Restore access or free space before relying on recovery. Do not delete a journal to recover.
+- Retain at most 4,096 normalized codes, 128 alert groups and 256 audit rows. Prune on commit or approximately every 30 seconds. Aggregate checkpoint counts persist. Logical expiration cannot guarantee physical erasure. Alerts coalesce by rule and scope for five minutes across clients. Signals counts matching evaluations. Evidence is the latest triggering count, listener port or file-change indicator. First and last are receipt seconds. Audit stores local UID, time and numeric action values. Startup coverage flags use bits 0–5 for normalized, direct, proxy, integrity, handoff and event input. Decision indices follow the compiled rules array.
+- The integrity check reads one file of at most 1 MiB roughly each second. It compares SHA-256, device, inode, size, ownership, mode and modification/change times against a private baseline. Reads check elapsed time between chunks against 500 ms. Missing, unsafe, unstable or oversized files yield unavailable. A mismatch creates review evidence. No restore, deletion, automatic rebaseline or quarantine. A trusted offline operator must review changes before creating a fresh baseline.
+
+See [M2 evidence](M2-EVIDENCE.md) for limitations and [the roadmap](ROADMAP.md) for future work.
