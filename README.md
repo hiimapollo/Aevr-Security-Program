@@ -99,10 +99,11 @@ Linux servers are the initial target. Debian 13 and Ubuntu 24.04 LTS are the fir
 | M0 | Product specification, threat model, architecture and testing strategy | Draft complete; review pending |
 | M1 | Minimal unprivileged core, configuration, CLI and local fixture intake | [Developer preview](https://github.com/hiimapollo/Aevr-Security-Program/tree/dev/m1-core) |
 | M2 | Explainable detection, alert lifecycle and file integrity | [Monitor-only preview](https://github.com/hiimapollo/Aevr-Security-Program/tree/dev/m2-monitor); further qualification pending |
-| M3 | Restricted enforcement, temporary actions and safe recovery | Planned |
-| M4 | Reverse-proxy and API integrations | Planned |
-| M5 | Local dashboard, notifications and administration | Planned |
-| M6 | Packaging, performance testing, security review and release readiness | Planned |
+| M2.1 | Scanner coverage, collector qualification and reliability hardening | Proposed next gate |
+| M3 | Optional local device discovery, authenticated pairing and scoped read-only administration | Design only; implementation pending |
+| Later | Restricted enforcement, reverse-proxy and API integrations, temporary actions and safe recovery | Deferred until independently qualified |
+| Later | Local dashboard, notifications and administration | Planned |
+| Later | Packaging, performance testing, security review and release readiness | Planned |
 
 There is no announced release date. Each milestone must meet its verification criteria before being presented as complete. Later milestones are subject to change; see the [current preview roadmap](https://github.com/hiimapollo/Aevr-Security-Program/blob/dev/m2-monitor/docs/MILESTONES.md).
 
