@@ -1,0 +1,37 @@
+#!/bin/busybox sh
+[ "$$" = 1 ] || exit 1
+export PATH=/bin
+/bin/busybox --install -s /bin
+mount -t proc proc /proc
+grep -q "AevrGuest=1" /proc/cmdline || exit 1
+mount -t devtmpfs devtmpfs /dev
+mount -t tmpfs -o size=32m tmpfs /state
+exec >/dev/console 2>&1
+cd /state
+chmod 700 .
+umask 077
+printf 'version=1\nsource="fixture"\nproducer_uid=1002\n' > aevr.toml
+chown -R 1001:1001 .
+touch /tmp/input
+chown 1002:1002 /tmp/input
+owner(){ setpriv --reuid=1001 --regid=1001 --clear-groups "$@"; }
+writer(){ setpriv --reuid=1002 --regid=1002 --clear-groups "$@"; }
+setpriv --reuid=1001 --regid=1001 --clear-groups aevr serve </tmp/input &
+pid=$!
+sleep 1
+echo '{"v":1,"kind":"auth","outcome":"success"}' | writer sh -c 'cat >>/tmp/input'
+sleep 1
+owner aevr status --json; echo OWNER=$?
+writer aevr status; echo FOREIGN=$?
+writer cat state.db >/dev/null; echo DB=$?
+owner cat /tmp/input >/dev/null; echo INPUT=$?
+printf '\000\000\000\025{"v":1,"op":"status"}' >/tmp/frame
+chmod 644 /tmp/frame
+owner socat -t 1 - UNIX-CONNECT:status.sock </tmp/frame >/tmp/positive
+echo CONTROL=$(wc -c </tmp/positive)
+socat -t 1 - UNIX-CONNECT:status.sock </tmp/frame >/tmp/result
+echo PEER_BYTES=$(wc -c </tmp/result)
+kill -TERM $pid
+wait $pid
+echo STOP=$?
+poweroff -f

@@ -43,10 +43,15 @@ fn receive(mut s: &UnixStream, max: usize) -> io::Result<Vec<u8>> {
     require(s.read(&mut [0])? == 0)?;
     Ok(bytes)
 }
-pub(super) fn respond(s: UnixStream, h: &Health) -> io::Result<()> {
+pub(super) fn respond(s: UnixStream, shared: &Mutex<Health>, started: Instant) -> io::Result<()> {
     authenticate(&s)?;
     require(receive(&s, REQUEST.len())? == REQUEST)?;
-    send(&s, &serde_json::to_vec(h)?)
+    let mut h = shared.lock().unwrap().clone();
+    let now = started.elapsed().as_millis() as u64;
+    h.snapshot_age_ms = now.saturating_sub(h.uptime_ms);
+    h.uptime_ms = now;
+    h.stale = h.snapshot_age_ms > 1500;
+    send(&s, &serde_json::to_vec(&h)?)
 }
 pub(super) fn status(json: bool) -> io::Result<u8> {
     let m = fs::symlink_metadata(SOCKET)?;

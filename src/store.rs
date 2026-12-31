@@ -5,7 +5,7 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const EVENTS: &str = "CREATE TABLE events(id INTEGER PRIMARY KEY, received INTEGER NOT NULL, code INTEGER NOT NULL CHECK(code BETWEEN 1 AND 4)) STRICT";
-const POSITION: &str = "CREATE TABLE position(id INTEGER PRIMARY KEY CHECK(id=1), dev INTEGER NOT NULL, ino INTEGER NOT NULL, offset INTEGER NOT NULL, skipping INTEGER NOT NULL CHECK(skipping IN (0,1)), accepted INTEGER NOT NULL, invalid INTEGER NOT NULL, gaps INTEGER NOT NULL) STRICT";
+const POSITION: &str = "CREATE TABLE position(id INTEGER PRIMARY KEY CHECK(id=1), dev INTEGER NOT NULL, ino INTEGER NOT NULL, offset INTEGER NOT NULL, skipping INTEGER NOT NULL CHECK(skipping IN (0,1)), accepted INTEGER NOT NULL, invalid INTEGER NOT NULL, gaps INTEGER NOT NULL, mark BLOB NOT NULL CHECK(length(mark)=32)) STRICT";
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 pub struct Store {
     db: Connection,
@@ -67,7 +67,7 @@ impl Store {
         require(mode == "delete" && size == 4096 && pages == 2048)?;
         let cursor = db
             .query_row(
-                "SELECT dev,ino,offset,skipping,accepted,invalid,gaps FROM position WHERE id=1",
+                "SELECT dev,ino,offset,skipping,accepted,invalid,gaps,mark FROM position WHERE id=1",
                 [],
                 |r| {
                     h.accepted = r.get(4)?;
@@ -77,7 +77,7 @@ impl Store {
                         dev: r.get(0)?,
                         ino: r.get(1)?,
                         offset: r.get(2)?,
-                        skipping: r.get(3)?,
+                        skipping: r.get(3)?,mark:r.get(7)?,
                     })
                 },
             )
@@ -90,13 +90,23 @@ impl Store {
         })
     }
 
-    pub fn tick(&mut self, h: &mut Health) -> Result<()> {
+    pub fn tick(&mut self, h: &mut Health, cfg: &Config) -> Result<()> {
         require(identity()? == self.identity)?;
         safe_state("state.db-journal")?;
         require(!safe_state("state.db-wal")? && !safe_state("state.db-shm")?)?;
+        let space = rustix::fs::statvfs(".")?;
+        h.low_space = space.f_bavail.saturating_mul(space.f_frsize) < 128 * 1024;
+        require(!h.low_space)?;
+        h.source_oversize = false;
         let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
         let batch = if h.sources == 1 {
-            intake::collect(self.cursor).ok()
+            match intake::collect(self.cursor, cfg) {
+                Ok(b) => Some(b),
+                Err(e) => {
+                    h.source_oversize = e.kind() == io::ErrorKind::FileTooLarge;
+                    None
+                }
+            }
         } else {
             None
         };
@@ -139,7 +149,7 @@ impl Store {
                 .ok_or(io::Error::from(io::ErrorKind::InvalidData))?;
             let c = b.cursor;
             tx.execute(
-                "INSERT OR REPLACE INTO position VALUES(1,?,?,?,?,?,?,?)",
+                "INSERT OR REPLACE INTO position VALUES(1,?,?,?,?,?,?,?,?)",
                 params![
                     c.dev,
                     c.ino,
@@ -147,7 +157,8 @@ impl Store {
                     c.skipping,
                     next.accepted,
                     next.invalid,
-                    next.gaps
+                    next.gaps,
+                    c.mark
                 ],
             )?;
             cursor = Some(c);

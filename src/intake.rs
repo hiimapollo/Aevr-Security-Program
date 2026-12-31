@@ -28,7 +28,10 @@ enum Outcome {
 
 fn normalize(line: &[u8]) -> Option<u8> {
     // Flat v1 only. Bound nesting before invoking the general-purpose decoder.
-    if line.len() > LINE || line.iter().filter(|b| matches!(b, b'{' | b'[')).count() != 1 {
+    if line.iter().find(|x| !x.is_ascii_whitespace()) != Some(&b'{')
+        || line.len() > LINE
+        || line.iter().filter(|b| matches!(b, b'{' | b'[')).count() != 1
+    {
         return None;
     }
     let e: Event = serde_json::from_slice(line).ok()?;
@@ -49,6 +52,7 @@ pub struct Cursor {
     pub ino: u64,
     pub offset: u64,
     pub skipping: bool,
+    pub mark: [u8; 32],
 }
 
 pub struct Batch {
@@ -60,17 +64,48 @@ pub struct Batch {
     pub limited: bool,
 }
 
-pub fn collect(previous: Option<Cursor>) -> io::Result<Batch> {
-    let file = open_input("events.jsonl")?;
+fn checkpoint(f: &File, offset: u64) -> io::Result<[u8; 32]> {
+    use sha2::{Digest, Sha256};
+    let len = offset.min(256);
+    let mut tail = [0; 256];
+    f.read_exact_at(&mut tail[..len as usize], offset - len)?;
+    Ok(Sha256::digest(&tail[..len as usize]).into())
+}
+pub(super) fn collect(previous: Option<Cursor>, cfg: &Config) -> io::Result<Batch> {
+    // A trusted supervisor may hand over a separate producer's read-only file.
+    // No path lookup or read permission to the producer directory is needed.
+    let file = if let Some(uid) = cfg.producer_uid {
+        use rustix::fs::{OFlags, fcntl_getfl};
+        let f = File::from(rustix::io::dup(io::stdin())?);
+        let m = f.metadata()?;
+        require(
+            m.uid() == uid
+                && m.is_file()
+                && m.nlink() == 1
+                && m.mode() & 0o7777 == 0o600
+                && !fcntl_getfl(&f)?.intersects(OFlags::WRONLY | OFlags::RDWR | OFlags::PATH),
+        )?;
+        f
+    } else {
+        open_input("events.jsonl")?
+    };
     let m = file.metadata()?;
+    if m.len() > 16 * 1024 * 1024 {
+        return Err(io::ErrorKind::FileTooLarge.into());
+    }
     let mut c = previous.unwrap_or_default();
-    let gap = previous.is_some() && (c.dev != m.dev() || c.ino != m.ino() || c.offset > m.len());
+    let gap = previous.is_some()
+        && (c.dev != m.dev()
+            || c.ino != m.ino()
+            || c.offset > m.len()
+            || checkpoint(&file, c.offset)? != c.mark);
     if gap || previous.is_none() {
         c = Cursor {
             dev: m.dev(),
             ino: m.ino(),
             offset: if gap { 0 } else { m.len() },
             skipping: false,
+            mark: [0; 32],
         };
         if c.offset != 0 {
             let mut last = [0];
@@ -81,6 +116,13 @@ pub fn collect(previous: Option<Cursor>) -> io::Result<Batch> {
     let mut bytes = [0; WINDOW];
     let n = file.read_at(&mut bytes, c.offset)?;
     let mut b = parse(c, &bytes[..n]);
+    let after = file.metadata()?;
+    require(
+        after.len() == m.len()
+            && after.mtime_nsec() == m.mtime_nsec()
+            && after.mtime() == m.mtime(),
+    )?;
+    b.cursor.mark = checkpoint(&file, b.cursor.offset)?;
     b.gap = gap;
     b.pending = m.len().saturating_sub(b.cursor.offset);
     b.limited |= b.pending > LINE as u64;

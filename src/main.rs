@@ -12,11 +12,11 @@ use std::{
     os::unix::net::UnixListener,
     process::ExitCode,
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     },
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 const SOCKET: &str = "status.sock";
@@ -49,6 +49,7 @@ fn open_input(name: &str) -> io::Result<File> {
 struct Config {
     version: u8,
     source: Option<Source>,
+    producer_uid: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -66,6 +67,9 @@ fn config() -> io::Result<Config> {
     let input = std::str::from_utf8(&bytes).map_err(|_| io::ErrorKind::InvalidData)?;
     let cfg: Config = toml::from_str(input).map_err(|_| io::ErrorKind::InvalidData)?;
     require(cfg.version == 1)?;
+    if let Some(uid) = cfg.producer_uid {
+        require(cfg.source.is_some() && uid > 0 && uid != geteuid().as_raw() && uid != u32::MAX)?;
+    }
     Ok(cfg)
 }
 
@@ -73,6 +77,14 @@ fn config() -> io::Result<Config> {
 #[serde(deny_unknown_fields)]
 struct Health {
     sources: u8,
+    uptime_ms: u64,
+    snapshot_age_ms: u64,
+    last_poll_ms: Option<u64>,
+    stale: bool,
+    interruptions: u64,
+    clock_jump: bool,
+    low_space: bool,
+    source_oversize: bool,
     readable: bool,
     storage_ok: bool,
     accepted: u64,
@@ -86,6 +98,9 @@ struct Health {
 impl Health {
     fn healthy(&self) -> bool {
         self.sources == 1
+            && !self.stale
+            && !self.clock_jump
+            && !self.low_space
             && self.readable
             && self.storage_ok
             && !self.limited
@@ -95,6 +110,22 @@ impl Health {
 }
 
 fn serve(dir: File, cfg: Config) -> io::Result<()> {
+    use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
+    for (resource, limit) in [
+        (Resource::As, 256 * 1024 * 1024),
+        (Resource::Nofile, 64),
+        (Resource::Core, 0),
+    ] {
+        let old = getrlimit(resource);
+        let ceiling = Some(limit.min(old.current.unwrap_or(limit)));
+        setrlimit(
+            resource,
+            Rlimit {
+                current: ceiling,
+                maximum: ceiling,
+            },
+        )?;
+    }
     dir.try_lock().map_err(|_| io::ErrorKind::WouldBlock)?;
     let stop = Arc::new(AtomicBool::new(false));
     for sig in [signal_hook::consts::SIGINT, signal_hook::consts::SIGTERM] {
@@ -121,34 +152,65 @@ fn serve(dir: File, cfg: Config) -> io::Result<()> {
     )?;
     let socket_inode = fs::symlink_metadata(SOCKET)?.ino();
     listener.set_nonblocking(true)?;
-    let mut next = std::time::Instant::now();
-    while !stop.load(Ordering::Relaxed) {
-        if std::time::Instant::now() >= next {
-            health.storage_ok = store.tick(&mut health).is_ok();
+    let started = Instant::now();
+    let shared = Mutex::new(health.clone());
+    let work = fs::canonicalize(".")?;
+    let mut previous = std::time::SystemTime::now();
+    let mut last = Instant::now();
+    thread::scope(|scope| {
+        for _ in 0..2 {
+            scope.spawn(|| {
+                while !stop.load(Ordering::Relaxed) {
+                    match listener.accept() {
+                        Ok((s, _)) => {
+                            let _ = ipc::respond(s, &shared, started);
+                        }
+                        Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                        Err(_) => thread::sleep(Duration::from_millis(15)),
+                    }
+                }
+            });
+        }
+        while !stop.load(Ordering::Relaxed) {
+            let accessible = health.readable;
+            let wall = std::time::SystemTime::now();
+            health.clock_jump |= wall.duration_since(previous).map_or(true, |d| {
+                d.abs_diff(last.elapsed()) > Duration::from_secs(5)
+            });
+            previous = wall;
+            last = Instant::now();
+            let stable = fs::canonicalize(".").is_ok_and(|d| d == work)
+                && dir.metadata().is_ok_and(|m| private(&m, 0o700))
+                && fs::symlink_metadata(SOCKET)
+                    .is_ok_and(|m| m.ino() == socket_inode && private(&m, 0o600));
+            health.storage_ok = stable && store.tick(&mut health, &cfg).is_ok();
             if !health.storage_ok {
                 health.pending_bytes = None;
                 health.readable = false;
             }
-            next = std::time::Instant::now()
-                + Duration::from_millis(if health.storage_ok && health.limited {
-                    25
-                } else if health.storage_ok {
-                    200
-                } else {
-                    1000
-                });
-        }
-        match listener.accept() {
-            Ok((s, _)) => {
-                let _ = ipc::respond(s, &health);
+            if accessible && !health.readable {
+                health.interruptions = health.interruptions.saturating_add(1);
             }
-            Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
-                thread::sleep(Duration::from_millis(10))
+            health.uptime_ms = started.elapsed().as_millis() as u64;
+            if health.readable {
+                health.last_poll_ms = Some(health.uptime_ms);
             }
-            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-            Err(e) => return Err(e),
+            *shared.lock().unwrap() = health.clone();
+            let delay = if !health.storage_ok {
+                1000
+            } else if health.limited {
+                25
+            } else {
+                200
+            };
+            for _ in 0..delay / 25 {
+                if stop.load(Ordering::Relaxed) {
+                    break;
+                }
+                thread::sleep(Duration::from_millis(25));
+            }
         }
-    }
+    });
     let current = fs::symlink_metadata(SOCKET)?;
     require(current.file_type().is_socket() && current.ino() == socket_inode)?;
     fs::remove_file(SOCKET)
