@@ -1,0 +1,19 @@
+# Local secrets and development artifacts
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.log
+*.db
+*.sqlite
+*.sqlite3
+target/
+build/
+dist/
+node_modules/
+.venv/
+__pycache__/
+.DS_Store

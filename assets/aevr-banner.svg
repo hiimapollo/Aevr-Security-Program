@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" role="img" aria-labelledby="title desc">
+<title id="title">Aevr Security</title><desc id="desc">Black shield emblem on a pale blue tile beside the Aevr Security name and the words Server protection. Built to stay ahead.</desc>
+<defs>
+ <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#101927"/><stop offset="1" stop-color="#21395c"/></linearGradient>
+ <linearGradient id="tile" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#eef4ff"/><stop offset="1" stop-color="#a5c4ff"/></linearGradient>
+ <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#b5d2ff" stroke-opacity=".075"/></pattern>
+</defs>
+<rect width="1200" height="320" rx="24" fill="url(#bg)"/>
+<rect width="1200" height="320" rx="24" fill="url(#grid)"/>
+<path d="M1040 -60l-160 440M1120 -60L960 380M1200 -60l-160 440" fill="none" stroke="#c2daff" stroke-opacity=".08" stroke-width="2"/>
+<rect x="53" y="68" width="184" height="184" rx="38" fill="url(#tile)" stroke="#fff" stroke-opacity=".6"/>
+<g transform="translate(82 96) scale(.63)" fill="#0a101a">
+ <path d="M5 28C48 29 80 13 99 1Q101 -1 104 1C130 20 159 29 198 28Q205 28 205 35V60Q205 67 198 67C157 73 127 61 103 48Q101 47 99 48C72 62 44 73 5 67Q-2 66 -2 60V35Q-2 28 5 28Z"/>
+ <path d="M9 99C23 101 36 102 48 97Q53 95 54 101C64 128 81 151 98 164Q102 167 102 161V88Q102 81 109 85C135 95 168 104 193 99Q201 98 198 105C180 155 150 193 104 218Q101 220 98 218C51 190 21 151 7 106Q4 99 9 99Z"/>
+</g>
+<text x="280" y="83" fill="#adc9ff" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="15" letter-spacing="4">ORVYN CORPORATION / SECURITY</text>
+<text x="273" y="158" fill="#f4f8ff" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="78" letter-spacing="-3">Aevr Security</text>
+<text x="280" y="202" fill="#cfdef4" font-family="Arial,Helvetica,sans-serif" font-size="26">Server protection. Built to stay ahead.</text>
+<g transform="translate(280 231)"><rect width="179" height="30" rx="15" fill="#d6e6ff" fill-opacity=".12" stroke="#aac6ff" stroke-opacity=".4"/><circle cx="16" cy="15" r="4" fill="#88b5ff"/><text x="29" y="20" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="12" letter-spacing="1" fill="#d8e7ff">IN DEVELOPMENT</text></g>
+</svg>

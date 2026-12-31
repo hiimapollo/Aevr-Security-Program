@@ -1,0 +1,32 @@
+name: Bug or documentation issue
+description: Report an ordinary, non-sensitive issue in Aevr or its documentation.
+title: "[Bug]: "
+body:
+  - type: markdown
+    attributes:
+      value: "Security vulnerabilities must be reported privately. See SECURITY.md. Never attach passwords, keys, raw private logs, or personal information."
+  - type: textarea
+    id: issue
+    attributes:
+      label: What happened?
+      description: Clearly identify the documentation, commit, or behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction and environment
+      description: Include only safe, redacted details from an authorized environment.
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Confirmation
+      options:
+        - label: This is a non-sensitive report and contains no secrets or private vulnerability details.
+          required: true
