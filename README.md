@@ -4,7 +4,7 @@
   <p><strong>Self-hosted server protection, with security and privacy built in from the start.</strong></p>
 
   <p>
-    <img alt="Development stage: M6.1 preview" src="https://img.shields.io/badge/stage-M6.1%20preview-4a78e5?style=flat-square" />
+    <img alt="Development stage: M7 internal" src="https://img.shields.io/badge/stage-M7%20internal-4a78e5?style=flat-square" />
     <img alt="Target platform: Linux" src="https://img.shields.io/badge/target-Linux-293649?style=flat-square" />
     <img alt="Deployment: self-hosted" src="https://img.shields.io/badge/deployment-self--hosted-293649?style=flat-square" />
     <img alt="Release: not available" src="https://img.shields.io/badge/release-not%20available-64748b?style=flat-square" />
@@ -14,6 +14,8 @@
 </div>
 
 > [!IMPORTANT]
+> **M7 · Internal core qualification.** [Review the results and remaining gates](docs/M7-EVIDENCE.md). Detected configuration changes pause intake until restart. Offline acknowledgements require a valid, current finding. The original gateway latency test still fails. No installation or release is approved.
+
 > **M6.1 · Corrective qualification.** [See the paired measurements and review](docs/M6-1-EVIDENCE.md). The original latency gate still fails. This internal branch tightens lease approval, shutdown and private receipt handling.
 
 > **M6 · API defense and operator lab.** [Try the isolated API profile](docs/API-LAB.md) or [review the evidence](docs/M6-EVIDENCE.md). Preview policy matches, compare labeled summaries and inspect gateway and host observations through a local CLI. Enforcement requires an explicit short-lived lab lease. The original latency gate remains open.
@@ -107,7 +109,7 @@ Linux servers are the initial target. Debian 13 and Ubuntu 24.04 LTS are the fir
 | M5 | Malware and host hygiene | Isolated review branch, qualification open |
 | M6 | API defense, local operator and workspace recovery | Internal lab only, promotion blocked |
 | M6.1 | Corrective review | Performance gate failed, no promotion |
-| M7 | Internal assurance and packaging | Planned |
+| M7 | Internal assurance and packaging | Partial · release on hold |
 | M8–M10 | Edge labs, resilience and conditional V1 review | [Future gates](docs/NEXT-MILESTONES.md) |
 
 There is no announced release date. Each milestone must meet its verification criteria before being presented as complete. See the [full roadmap](docs/ROADMAP.md).

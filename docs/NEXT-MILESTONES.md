@@ -33,18 +33,20 @@ On clean Debian 13 and Ubuntu 24.04 guests each, perform three install, upgrade,
 
 ## M7 · Internal qualification
 
+[Partial internal evidence](M7-EVIDENCE.md) leaves promotion blocked. Keep the original ≤5% frozen p95 test and separate memory diagnostic visible through M10. No substitute performance threshold is approved.
+
 Run ≥24 hours of coverage-guided fuzzing per untrusted parser and ≥48 hours of mixed-load soak per supported platform. Require no unresolved crash, hang, unbounded growth, unexplained loss or breached documented cap. Compare after warmup, with ≤10% idle PSS drift and <1% core idle CPU over 30 minutes. Revisit the threat model, commission independent audit, triage dependencies and resolve critical/high findings before promotion.
 
 Require two independent clean builds with identical unsigned payload digests, complete SBOM and provenance, offline-verifiable signatures, rejected tampering and unauthorized downgrades, documented key recovery and a vulnerability reporting channel. Block release without a license decision, support ownership and explicit owner approval. No public binary, installation or deployment is authorized by this plan.
 
 ## M8 · Edge lifecycle lab
 
-Test maintained TLS, manual DNS changes and opt-in caching in private namespaces. Require controlled expiry, renewal and rollback, zero cross-host cache reuse, authenticated-response bypass and bounded eviction. No public issuance or DNS changes.
+Test maintained TLS, synthetic DNS records and certificate rotation and opt-in caching in private namespaces. Require controlled expiry, renewal and rollback, zero cross-host cache reuse, authenticated-response bypass and bounded eviction. No public issuance or DNS changes.
 
 ## M9 · Resilience and independent assurance
 
-Exercise partition, restart, identity revocation and stale policy recovery across consenting isolated nodes. Require evidence of bounded resource use and zero unauthorized state transitions. Repeat independent review after fixes. No global network capacity claim.
+Exercise partition, restart, key rotation, identity revocation and stale policy recovery across consenting isolated nodes. Require evidence of bounded resource use and zero unauthorized state transitions. Repeat independent review after fixes. No global network capacity claim.
 
 ## M10 · Conditional first V1 release target
 
-Every fifth milestone gets an expanded review and evidence ledger. Reproduce earlier gates on all supported platforms, close the latency decision, complete independent security review, verify signed artifacts and rehearse recovery. Require license and release approval before distribution. A calendar target cannot override a failed gate.
+Every fifth milestone gets an expanded review and evidence ledger. Plan more than 50 substantive changes for M10 only if justified by verified needs. Counts do not determine readiness. Reproduce earlier gates on all supported platforms, close the latency decision, complete independent security review, verify signed artifacts and rehearse recovery. Require license and release approval before distribution. A calendar target cannot override a failed gate.

@@ -1,4 +1,8 @@
-# M6.1 developer preview
+# M7 internal developer preview
+
+See [M7 qualification](M7-EVIDENCE.md) for the bounded test commands, evidence and release blockers. Run the fixtures only in the indicated disposable environments. The staging script cannot install a service.
+
+After an observed change or read failure in aevr.toml, stop the core, verify configuration with `aevr check` and restart explicitly. Restoring the file alone leaves intake paused. Historical alert rows now include age_seconds (null for future timestamps). Only a canonical positive decimal ID for a current, unacknowledged finding can be acknowledged offline.
 
 Run the [corrective qualification sequence](M6-1-EVIDENCE.md) in addition to the retained M6 checks.
 
@@ -93,7 +97,7 @@ Expect auth.fail.v1 and a local acknowledgement. The example uses a fresh databa
 
 Use 0700 for the working directory and 0600 for individual inputs, all owned by the runtime UID except the explicit handoff. No symlinks or hard-linked inputs. The process checks actual descriptors and refuses root, mismatched effective IDs and permitted or effective capabilities. The default single-UID fixture mode does not isolate producers. Even in handoff mode parsing shares the core process. A same-UID adversary, compromised supervisor, root or kernel can tamper with state. An inherited descriptor remains readable after a path rename, so supervise rotations explicitly.
 
-Check validates configuration offline. Rules previews compiled definitions and disk settings. Restart after edits. Drift sets restart_required and the old policy stays active. A detected wall clock discontinuity over five seconds or backward movement pauses ingestion until restart. Exit 0 means successful operation or available coverage, 2 means degraded status, 3 means unavailable operation and 4 means invalid setup or usage. Errors use fixed JSON messages. Roll back by stopping the preview and returning to the untouched M1 workspace.
+Check validates configuration offline. Rules previews compiled definitions and disk settings. Restart after edits. Observed drift sets restart_required and pauses intake until restart. A detected wall clock discontinuity over five seconds or backward movement pauses ingestion until restart. Exit 0 means successful operation or available coverage, 2 means degraded status, 3 means unavailable operation and 4 means invalid setup or usage. Errors use fixed JSON messages. Roll back by stopping the preview and returning to the untouched M1 workspace.
 
 Read status --json for actual coverage. A healthy poll can coexist with open alerts. Check unacknowledged, rules_active, readable, integrity, limited, gaps, interruptions, dropped_keys, low_space, source_oversize and restart_required. The built-in rule revision appears in each rule ID. Use aevr rules for catalog 2.1.0 and configuration preview. Definitions are separately staged for [optional offline scanning](SCANNER.md). Check antivirus.state separately from core health. last_poll_ms and uptime_ms are monotonic since service start. snapshot_age_ms over 1,500 marks a snapshot stale. Last event time is receipt time of the newest retained event. A readable but quiet file alone cannot prove that an upstream writer is alive.
 

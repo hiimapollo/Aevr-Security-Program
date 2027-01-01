@@ -57,7 +57,9 @@ See [scanner and inventory gates](NEXT-MILESTONES.md).
 
 Require zero reachable dashboard listeners when disabled and loopback-only access when enabled. Run the [threat register](THREAT-MODEL.md) tests for every role and endpoint, including session expiry, CSRF, injection, secret rotation and webhook failure using isolated stubs. Require no unauthorized data, mutations or egress. Complete the ASVS evidence matrix with no unresolved applicable failures. Keyboard-test all workflows, focus order, zoom at 200%, non-color status cues and screen-reader names. Verify every value against its source and show stale state when disconnected.
 
-## M7 · release qualification
+## M7 · internal qualification
+
+The [M7 results](M7-EVIDENCE.md) cover a limited laboratory subset. The [current sequence](NEXT-MILESTONES.md) reserves the first possible release decision for M10.
 
 Qualify each advertised combination independently. Require two clean builds with matching unsigned payload digests, verified signatures and SBOM, successful clean install, upgrade, interrupted upgrade, rollback and removal. Complete a 48-hour soak per target and independent security review. Resolve all critical/high issues and document disposition for every remaining finding. Publish nothing without explicit owner approval. Decide on 1.0 only after support ownership and recovery instructions are verified.
 
