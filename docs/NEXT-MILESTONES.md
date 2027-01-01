@@ -41,6 +41,8 @@ Require two independent clean builds with identical unsigned payload digests, co
 
 ## M8 · Edge lifecycle lab
 
+[Limited evidence](M8-EVIDENCE.md) covers separate origin credentials, route and shared reserves and a fixed-operation TLS adapter. Public connectivity, integrated identity custody, certificate automation, DNS lifecycle and cache qualification remain outside the lab. The original latency gate and the Rust diagnostic still block promotion.
+
 Test maintained TLS, synthetic DNS records and certificate rotation and opt-in caching in private namespaces. Require controlled expiry, renewal and rollback, zero cross-host cache reuse, authenticated-response bypass and bounded eviction. No public issuance or DNS changes.
 
 ## M9 · Resilience and independent assurance

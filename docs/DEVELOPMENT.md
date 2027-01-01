@@ -1,4 +1,6 @@
-# M7 internal developer preview
+# M8 internal developer preview
+
+For the separate gateway experiments use [the edge guide](M8-EDGE.md) and [isolated commands](M8-EVIDENCE.md). The core and Cargo package version remain at the M7 checkpoint.
 
 See [M7 qualification](M7-EVIDENCE.md) for the bounded test commands, evidence and release blockers. Run the fixtures only in the indicated disposable environments. The staging script cannot install a service.
 

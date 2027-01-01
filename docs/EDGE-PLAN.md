@@ -2,6 +2,8 @@
 
 Aevr aims to offer free self-hostable software for application-layer protection. Its [current gateway](GATEWAY.md) runs without Cloudflare integration, account enrollment or third-party inspection. This is an offline experiment. It cannot currently replace a public reverse proxy, authoritative DNS service or distributed edge network. No feature below is enabled, packaged or scheduled for deployment. A free license is a project goal pending owner decision. Compute, transit, upstream scrubbing, storage and operations have real costs.
 
+The [M8 rehearsals](M8-EDGE.md) address limited parts of the following decisions. None authorize public use.
+
 ## Decisions required before a public gateway
 
 1. **HTTP compatibility and client trust.** Qualify a maintained complete protocol stack for streaming, connection reuse, HTTP versions, backpressure, cancellation and safe upstream pooling. Define allowed routing and path normalization once. Test independent client and origin implementations for consistent framing. Separate privileged accounts. Prove spoof-resistant attribution with a sanitized immediate proxy and isolation from direct clients. Keep shared NAT and ambiguous attribution observational. Benchmark matched representative workloads against the existing proxy before considering activation.
