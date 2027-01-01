@@ -1,6 +1,6 @@
 # Roadmap v0.1 and verification plan
 
-Use the [current gates](NEXT-MILESTONES.md) for M3–M7. See [M3 evidence](M3-EVIDENCE.md), [M2.1 evidence](M2-1-EVIDENCE.md), [M2 evidence](M2-EVIDENCE.md) and [M1 history](EVIDENCE.md). The targets below remain acceptance criteria. The current roadmap moves device pairing into M3 and defers privileged enforcement.
+Use the [current gates](NEXT-MILESTONES.md) for M3–M7. See [M4 evidence](M4-EVIDENCE.md), [M3 evidence](M3-EVIDENCE.md), [M2.1 evidence](M2-1-EVIDENCE.md), [M2 evidence](M2-EVIDENCE.md) and [M1 history](EVIDENCE.md). The targets below remain acceptance criteria. The current roadmap moves device pairing into M3 and defers privileged enforcement.
 Versions below are internal targets, not released packages. Each gate requires a reproducible record of revision, environment, test inputs, expected and actual results, limitations, reviewer and unresolved risks. A skipped required check leaves the gate open. Owner approves scope and release. Implementer supplies evidence. An independent reviewer evaluates privileged paths before activation. No live service tests.
 
 ## M0 · design v0.1
@@ -33,7 +33,11 @@ Retain 142 checks. Demonstrate aggregate route findings under key saturation, at
 
 Offline socket-pair lab only. Follow [device trust gates](PAIRING.md). No LAN interaction, automatic discovery, account changes or remote commands are part of M2.
 
-## M4 · proposed defense policy lab and deferred temporary prevention
+## M4 · Independent Security Gateway
+
+The [native gateway profile](GATEWAY.md) exercises local HTTP controls only. The remaining proxy, performance and privileged qualification gates below are independent.
+
+### Deferred firewall prevention
 
 Begin with a fake backend and preview. Require independent code and privilege review before enabling the real backend even in test VMs. Use disposable isolated VMs with console recovery and a separate management path. Never touch the developer firewall.
 

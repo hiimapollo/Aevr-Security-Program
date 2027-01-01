@@ -1,7 +1,7 @@
 # Frequently asked questions
 
 ### What is Aevr?
-A proposed self-hosted, local-first server protection platform from Orvyn Corporation.
+A self-hosted gateway and server protection project from Orvyn Corporation. The [offline prototype](GATEWAY.md) needs no Cloudflare account. Public TLS, DNS and distributed infrastructure are [future work](EDGE-PLAN.md).
 
 ### Can I download it now?
 Experimental source is available for local fixture testing. There is no installable or production-ready release.
@@ -19,7 +19,7 @@ A required cloud account is not part of the design. Local operation comes first.
 No. Host-level safeguards can reduce certain abusive application requests, but they cannot restore connectivity when an upstream connection is saturated. Provider-side mitigation remains necessary.
 
 ### Will it block IP addresses automatically?
-No. The current binary has no enforcement mode. A separate disposable test checks NGINX rate limiting.
+No firewall rules are changed. In the isolated gateway lab, an explicit short lease can return HTTP 429 on one route. The Rust core remains monitor-only.
 
 ### Does it replace existing firewalls or platform security?
 No. The intended integration preserves existing rules and works alongside established defensive controls.
@@ -34,7 +34,7 @@ An optional authenticated local dashboard is planned. The CLI supports check, se
 The optional [ClamAV adapter](SCANNER.md) checks one selected plain-text file per manual scan. Binary files and archives are outside coverage. Device management is unavailable. The [offline pairing lab](PAIRING.md) permits three scoped read-only projections between simulated endpoints.
 
 ### How much RAM will it use?
-See the [short diagnostic sample](M3-EVIDENCE.md). Lightweight operation is a design requirement, and resource usage will be reported using actual repeatable tests.
+See the [short diagnostic sample](M4-EVIDENCE.md). Lightweight operation is a design requirement, and resource usage will be reported using actual repeatable tests.
 
 ### Is it open-source?
 An open-source implementation release is intended; the final license is pending. Public source visibility grants no general license.

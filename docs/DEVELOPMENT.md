@@ -1,6 +1,8 @@
-# M3 monitor-only developer preview
+# M4 developer preview
 
-Aevr can flag unusual patterns in one authorized input and changes to one selected file. Findings need operator review. There is no network listener, automatic response, installer, remote management, telemetry or production support. License pending.
+The core remains monitor-only. The [gateway](GATEWAY.md) is a separate offline lab. Its temporary rate policy can only be activated through local supervisor input. See [M4 results](M4-EVIDENCE.md).
+
+The core can flag unusual patterns in one authorized input and changes to one selected file. Findings need operator review. The core has no public listener, automatic response, installer, remote management, telemetry or production support. License pending.
 
 **Start in a new disposable directory.** M2 extends the SQLite schema and refuses an M1 database. It does not upgrade or erase existing state. Keep the [M1 branch](https://github.com/hiimapollo/Aevr-Security-Program/tree/dev/m1-core) and its state separate.
 
@@ -23,6 +25,7 @@ sh tests/container.sh soak
 sh tests/container.sh metrics
 # Optional offline pairing suite, see PAIRING.md for prerequisites
 sh tests/device.sh
+sh tests/gateway.sh
 ```
 
 For the optional integration checks, point the following variables at verified local executables. Neither harness installs software. Use a disposable test environment. The minimal User-Mode Linux harness also requires x86_64 glibc, cpio, BusyBox, setpriv and socat. It builds a temporary initramfs containing test binaries and their libraries. Never run its init script on the host.
@@ -138,5 +141,5 @@ Read coverage.last_input_ms relative to uptime_ms. input_idle after 60 seconds o
 
 1. Stop input, scans and the core cleanly. Record the old binary, configuration, schema and pinned kit versions. If SQLite has a hot journal or pending WAL, recover with the original version in isolation before copying. Never discard sidecars.
 2. Make a private, consistent snapshot of configuration, database, baseline, result and checkpoint dependencies in a new restricted location. Keep sensitive producer data separately protected. Verify hashes, permissions and SQLite quick_check on an offline copy. Preserve the untouched original.
-3. Use a fresh working directory for qualification. M3 keeps config version 1 and the M2 database layout. New audit bits and journal scope 3 can confuse older readers. Do not point an older binary at upgraded state. M1 needs a separate directory. No automatic migration or destructive fallback is provided.
+3. Use a fresh working directory for qualification. M4 keeps core config version 1 and the M2 database layout. New audit bits and journal scope 3 can confuse older readers. Do not point an older binary at upgraded state. M1 needs a separate directory. No automatic migration or destructive fallback is provided.
 4. Validate with aevr check, rules and a disposable startup. Confirm source identity, gaps and baseline before switching. Copied files can change inode or timestamps. Reapprove only after review. If validation fails, stop the new processes and restore the original binary and matching untouched state together. Reconcile missed input explicitly.

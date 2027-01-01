@@ -4,7 +4,7 @@
   <p><strong>Self-hosted server protection, with security and privacy built in from the start.</strong></p>
 
   <p>
-    <img alt="Development stage: M3 preview" src="https://img.shields.io/badge/stage-M3%20preview-4a78e5?style=flat-square" />
+    <img alt="Development stage: M4 preview" src="https://img.shields.io/badge/stage-M4%20preview-4a78e5?style=flat-square" />
     <img alt="Target platform: Linux" src="https://img.shields.io/badge/target-Linux-293649?style=flat-square" />
     <img alt="Deployment: self-hosted" src="https://img.shields.io/badge/deployment-self--hosted-293649?style=flat-square" />
     <img alt="Release: not available" src="https://img.shields.io/badge/release-not%20available-64748b?style=flat-square" />
@@ -14,13 +14,13 @@
 </div>
 
 > [!IMPORTANT]
-> **M3 monitor-only developer preview.** Build from source to review local alerts from normalized events, selected NGINX logs and a single file baseline. A curated SSH journal export and an optional [offline ClamAV text check](docs/SCANNER.md) are available for isolated tests. The new [device trust lab](docs/PAIRING.md) uses mutual TLS on private socket pairs. No automatic blocking, network listener or supported release. Use a fresh disposable workspace. See [developer instructions](docs/DEVELOPMENT.md) and [test evidence](docs/M3-EVIDENCE.md).
+> **M4 · Independent Security Gateway developer lab.** Test a native Rust gateway in a disposable, network-isolated guest. Rate decisions start in shadow mode. Local, time-limited approval is required for lab enforcement. No public listener, deployable package or production qualification. See the [gateway guide](docs/GATEWAY.md), [measured results](docs/M4-EVIDENCE.md) and [future edge plan](docs/EDGE-PLAN.md).
 
 ## Overview
 
 Aevr (pronounced *ever*) is a forthcoming defensive security platform from Orvyn Corporation. It is designed for developers, system administrators, independent hosting operators and self-hosters who need to understand what is happening on their infrastructure, identify suspicious activity, and respond without adding unnecessary overhead or complexity.
 
-Aevr's goal is to bring host monitoring, explainable security alerts and carefully controlled protective actions into one coherent system. It will run alongside existing servers and services rather than require users to move their infrastructure into a hosted platform.
+Our goal is free, self-hostable application protection without a Cloudflare dependency. The M4 lab routes requests to one private origin and shows which requests a policy would limit. Operators can also use the local Rust core for server monitoring and explainable alerts. The license is pending. Hosting and upstream bandwidth still cost money. DNS hosting, public TLS and distributed traffic absorption remain outside this preview.
 
 | Design principle | What it means |
 | :--- | :--- |
@@ -33,6 +33,8 @@ Aevr's goal is to bring host monitoring, explainable security alerts and careful
 
 ## Available for testing
 
+- [Run the isolated gateway](docs/GATEWAY.md). Check host and framing validation, separate login and API budgets, exemptions, temporary 429 responses, local rollback and upstream recovery.
+- Try [offline device status](docs/PAIRING.md) and [selected text scanning](docs/SCANNER.md) in their own disposable labs.
 - Review unusual logins, repeated denials and public listener changes from explicitly supplied observations.
 - Compare request volume, failures and latency by route. Client attribution requires an explicit trust setting.
 - Verify a selected file against an approved SHA-256 and metadata baseline. Inspect coverage, acknowledge alerts offline and export redacted JSON locally.
@@ -95,7 +97,7 @@ Linux servers are the initial target. Debian 13 and Ubuntu 24.04 LTS are the fir
 | M1 | Minimal unprivileged core, configuration, CLI and local collectors | Core tested, platform qualification open |
 | M2.1 | Detection under load, SSH exports, integrity and opt-in text scanning | Developer preview |
 | M3 | Device trust and scoped read-only status | Offline lab |
-| M4 | Defense Policy Lab | Proposed |
+| M4 | Independent Security Gateway and Defense Policy Lab | Offline prototype, performance gate open |
 | M5 | Malware and host hygiene | Proposed |
 | M6 | Operator experience and recovery | Proposed |
 | M7 | Packaging, performance testing, security review and release readiness | Planned |

@@ -1,5 +1,7 @@
 # Development roadmap
 
+The [M4 gateway](GATEWAY.md) tests single-origin application defense without a cloud dependency. See [M4 evidence](M4-EVIDENCE.md) and [longer-term edge decisions](EDGE-PLAN.md).
+
 The [M2.1 preview](DEVELOPMENT.md) adds eleven local review rules and a separate producer UID option. The [test record](M2-1-EVIDENCE.md) covers synthetic events, a minimal Linux guest and an isolated NGINX fixture. Production collector packaging, general binary scanning, full resource trials and distro qualification remain open. See the [detailed gates](MILESTONES.md). Public releases require explicit project-owner approval.
 
 | Stage | Work | Acceptance gate |
@@ -8,12 +10,12 @@ The [M2.1 preview](DEVELOPMENT.md) adds eleven local review rules and a separate
 | M1 · Core | Strict configuration, unprivileged runtime, bounded local storage, health and read-only collector | Unit and isolated deployment checks; documented permissions and resource measurements |
 | M2 · Detection | Rules, authentication monitoring, integrity findings and alert lifecycle | Explainable results, malformed-input tests, false-positive tests and monitor-only defaults |
 | M3 · Device Trust | Manual enrollment and read-only summaries | [Offline lab evidence](M3-EVIDENCE.md), independent activation review open |
-| M4 · Defense Policy Lab | Monitor-only recommendations and isolated adapter trials | No lockout, reversible leases and independent privilege review |
+| M4 · Defense Policy Lab | Independent gateway, shadow preview and temporary lab leases | No lockout, reversible leases and independent privilege review |
 | M5 · Malware and host hygiene | Scanner isolation and vulnerability inventory | Proven coverage and bounded failure |
 | M6 · Operator experience | Local dashboard, recovery and installation | Accessibility, authorization and clean recovery |
 | M7 · Release qualification | Long trials, security audit, provenance and signing | Independent evidence and explicit owner approval |
 
-See the [current decision gates and resource budgets](NEXT-MILESTONES.md). M4–M7 are proposals only.
+See the [current decision gates and resource budgets](NEXT-MILESTONES.md). M4 is laboratory-only. M5–M7 are proposals.
 
 ## Current work and next decision
 

@@ -1,14 +1,16 @@
 # M3–M7 decision gates
 
-This sequence supersedes older numbering. Only M3 has implementation scope here. Future budgets are proposed acceptance thresholds. Test with synthetic data and consenting disposable guests. Record exact revision, package provenance, CPU, peak and idle PSS, latency distribution, duration, dropped work, failures and skips. Compare against the same hardware, OS and load. Retain all previous regression suites. A missing required result, unauthorized access, secret disclosure, unexplained loss, management lockout or unresolved high-impact finding blocks promotion. Keep the feature disabled until reviewed and retested. Owner approval is separate from test success.
+This sequence supersedes older numbering. M3 and M4 have isolated lab implementations. Future budgets are proposed acceptance thresholds. Test with synthetic data and consenting disposable guests. Record exact revision, package provenance, CPU, peak and idle PSS, latency distribution, duration, dropped work, failures and skips. Compare against the same hardware, OS and load. Retain all previous regression suites. A missing required result, unauthorized access, secret disclosure, unexplained loss, management lockout or unresolved high-impact finding blocks promotion. Keep the feature disabled until reviewed and retested. Owner approval is separate from test success.
 
 ## M3 · Device Trust
 
 [Lab evidence](M3-EVIDENCE.md) covers one manually confirmed pair, fresh mutual TLS and three scoped projections over inherited private sockets. Require zero data returned to unauthorized peers, no IP sockets, durable intent before disclosure, expiry and offline revocation. Limit one worker per endpoint, one request per session, eight attempts per ten seconds, a four-second deadline and 64 audit records. Target ≤32 MiB combined sampled identity exchange PSS, no idle companion and ≤32 MiB idle core PSS.
 
-Independent review, actual distinct-device custody, broker isolation, trusted time, backup rollback resistance and revocation across endpoints are open. No LAN activation, discovery, unattended service or remote commands. The next decision is whether to authorize a separate M4 lab after independent reproduction.
+Independent review, actual distinct-device custody, broker isolation, trusted time, backup rollback resistance and revocation across endpoints are open. No LAN activation, discovery, unattended service or remote commands. M4 has a separate local supervisor and no connection to paired devices.
 
-## M4 · Defense Policy Lab
+## M4 · Independent Security Gateway and Defense Policy Lab
+
+[Offline results](M4-EVIDENCE.md) cover temporary native HTTP rate policy only. The 5% p95 overhead target remains open. See the [edge plan](EDGE-PLAN.md) for additional boundaries. No firewall adapter or public activation is approved.
 
 Start with monitor-only, explainable recommendations and a simulator. Show affected route, trusted origin assumptions, exclusions, burst window, proposed lease and rollback. First qualify a native API rate limiter. Consider a separate minimal firewall helper only after independent privilege review. Use exclusively disposable owner-controlled VMs with console recovery, automatic expiration and explicit local approval per change. No remotely triggered changes or host activation.
 
