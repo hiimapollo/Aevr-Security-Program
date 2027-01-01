@@ -4,7 +4,7 @@
   <p><strong>Self-hosted server protection, with security and privacy built in from the start.</strong></p>
 
   <p>
-    <img alt="Development stage: M4 preview" src="https://img.shields.io/badge/stage-M4%20preview-4a78e5?style=flat-square" />
+    <img alt="Development stage: M4.1 preview" src="https://img.shields.io/badge/stage-M4.1%20preview-4a78e5?style=flat-square" />
     <img alt="Target platform: Linux" src="https://img.shields.io/badge/target-Linux-293649?style=flat-square" />
     <img alt="Deployment: self-hosted" src="https://img.shields.io/badge/deployment-self--hosted-293649?style=flat-square" />
     <img alt="Release: not available" src="https://img.shields.io/badge/release-not%20available-64748b?style=flat-square" />
@@ -14,25 +14,25 @@
 </div>
 
 > [!IMPORTANT]
-> **Aevr M4 is an isolated developer prototype.** The default branch is the project overview. Implementation is available on [dev/m4-security-gateway](https://github.com/hiimapollo/Aevr-Security-Program/tree/dev/m4-security-gateway). All 303 automated cases passed independently, but the p95 overhead acceptance gate failed. Do not deploy this preview as a production defense layer.
+> **Aevr M4.1 is an isolated developer prototype.** The default branch is the project overview. Implementation is available on [dev/m4-1-gateway-qualification](https://github.com/hiimapollo/Aevr-Security-Program/tree/dev/m4-1-gateway-qualification). All 313 automated checks independently passed; the separate latency acceptance gate and memory diagnostic investigations remain open. M5 includes these corrective items, a full code review and expanded host protection. Do not deploy this preview as a production defense layer.
 
 ## Current development preview
 
-| | M4 status |
+| | M4.1 status |
 | :--- | :--- |
-| **Gateway** | Native Rust single-origin HTTP/1.1 gateway over private local Unix sockets; dry-run by default, scoped lab-only enforcement, expiry and rollback |
-| **Web defense** | Narrow request framing/size/concurrency limits, per-client and per-route rates, trusted local proxy mode, circuit breaker, redacted audit |
-| **Host defense** | Retained 11 detection rules and one file-integrity baseline; narrow SSH export profile |
-| **Antivirus** | Optional, on-demand ClamAV for one explicitly selected plain ASCII text file up to 1 MiB; signed definitions, no quarantine |
+| **Gateway** | Native Rust single-origin HTTP/1.1 gateway over private Unix sockets; shadow by default, temporary lab enforcement, expiry/rollback, queue admission serialized with policy transitions |
+| **Web defense** | Narrow request framing, limits, rate policies, trusted local proxy, circuit breaker, redacted audit |
+| **Host defense** | 11 detection rules, one file-integrity baseline; narrow SSH export profile |
+| **Antivirus** | Optional on-demand ClamAV for one explicitly selected ASCII text file up to 1 MiB; signed definitions, no quarantine |
 | **Device trust** | Expiring mutual TLS grants for three scoped read-only projections over private socket pairs, simulated endpoints only |
-| **Verification** | 303/303 automated cases independently reproduced (269 defensive/resilience, 31 functional, 3 harmless scanner controls). Separate p95 overhead gate **failed**. |
-| **Not available** | Production HTTP/TLS transport, network firewall activation, global DDoS capacity, CDN, DNS, whole-host antivirus, live device pairing |
+| **Verification** | 313/313 distinct automated cases independently reproduced (277 defensive/resilience, 33 functional, 3 harmless scanner controls); original p95 overhead gate **failed** |
+| **Not available** | Production network transport/firewall activation, global DDoS capacity, CDN, DNS, whole-host antivirus, live device pairing |
 
-[Browse M4 source](https://github.com/hiimapollo/Aevr-Security-Program/tree/dev/m4-security-gateway) · [Implementer report](https://github.com/hiimapollo/Aevr-Security-Program/blob/f4cd9e16157b4c01a13ebf865c96f2e4616f8058/docs/M4-EVIDENCE.md) · [Gateway lab](https://github.com/hiimapollo/Aevr-Security-Program/blob/dev/m4-security-gateway/docs/GATEWAY.md) · [Future edge plan](https://github.com/hiimapollo/Aevr-Security-Program/blob/dev/m4-security-gateway/docs/EDGE-PLAN.md)
+[Browse M4.1 source](https://github.com/hiimapollo/Aevr-Security-Program/tree/dev/m4-1-gateway-qualification) · [Qualification report](https://github.com/hiimapollo/Aevr-Security-Program/blob/b0bcd5fef6f75126f7be68a8e6e9e61423799006/docs/M4-1-EVIDENCE.md) · [Gateway lab](https://github.com/hiimapollo/Aevr-Security-Program/blob/dev/m4-1-gateway-qualification/docs/GATEWAY.md)
 
-The independent repeat sampled 1.68 MiB gateway process idle PSS and 2.39 MiB peak (excluding host monitor, origin, scanner and supervisor). At matched fixture pacing, gateway CPU was 0.594% of one logical CPU. Direct p95 was 187.336 µs and shadow p95 was 427.774 µs: +128.3% (+240.438 µs), exceeding the 5% goal. These are disposable local debug-build observations, not production throughput, Internet latency or DDoS capacity. M4.1 is addressing the open performance gate.
+The implementer measured a 21.7% p95 improvement in optimized builds and 85% fewer allocation events under the catalog profiler. An independent release repeat on the original frozen fixture measured 932 KiB gateway idle PSS and 1,017 KiB matched peak (gateway process only). Direct p95 was 174.314 µs, shadow p95 251.071 µs (+44.0%, +76.757 µs), above the original 5% limit. The separate catalog run measured +10.8% p95 overhead. These local synthetic results are not production throughput, Internet latency or global DDoS capacity. Memory diagnostics are still unresolved and no acceptance gate has been waived.
 
-Use disposable offline workspaces only. The optional scanner separately consumes roughly 965 MiB peak sampled PSS; harmless standard test and clean controls demonstrate only the narrow text profile. No deployment, external security audit, real LAN/device custody or extended reliability qualification has been performed.
+Use disposable offline workspaces only. The scanner is a separate memory-intensive on-demand worker (~970 MiB independent peak sampled PSS). Harmless standard test and clean controls demonstrate only the narrow text profile, not general malware detection. External audit, extended reliability qualification and production deployment remain outstanding.
 
 ## Overview
 
@@ -107,10 +107,13 @@ Linux servers are the initial target. Debian 13 and Ubuntu 24.04 LTS are the fir
 | M2.1 | Scanner coverage, collector qualification and reliability hardening | [Developer preview](https://github.com/hiimapollo/Aevr-Security-Program/tree/dev/m2-1-hardening); wider scanner and production qualification pending |
 | M3 | Authenticated device trust, scoped read-only projections | [Offline lab preview](https://github.com/hiimapollo/Aevr-Security-Program/tree/dev/m3-device-trust) |
 | M4 | Independent security gateway, reverse-proxy and API defense policy lab | [Offline prototype](https://github.com/hiimapollo/Aevr-Security-Program/tree/dev/m4-security-gateway); performance gate open |
-| M4.1 | Gateway performance qualification and corrective hardening | In development |
-| M5 | Malware and host hygiene | Planned |
+| M4.1 | Gateway admission, performance qualification and corrective hardening | [Review branch](https://github.com/hiimapollo/Aevr-Security-Program/tree/dev/m4-1-gateway-qualification); original latency gate open |
+| M5 | Major host protection, threat intelligence and full code review; M4.1 corrective work | In development |
 | M6 | Operator experience, dashboard and recovery | Planned |
-| M7 | Packaging, performance testing, security review and release qualification | Planned |
+| M7 | Internal core qualification | Planned |
+| M8 | Secure edge fundamentals — TLS, DNS and caching | Proposed |
+| M9 | Multi-node resilience and independent assurance | Proposed |
+| M10 | Final V1 release qualification | Proposed; release only after owner approval |
 
 There is no announced release date. Each milestone must meet its verification criteria before being presented as complete. Later milestones are subject to change; see the [current preview roadmap](https://github.com/hiimapollo/Aevr-Security-Program/blob/dev/m4-security-gateway/docs/NEXT-MILESTONES.md).
 
