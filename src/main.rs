@@ -361,6 +361,8 @@ fn run() -> Result<u8, (u8, &'static str)> {
                 serde_json::json!({
                     "catalog":"2.1.0","rules":rules::RULES,
                     "journal":cfg.journal(),"scanner":cfg.scanner,
+                    "journal_profile":"ssh.service password only",
+                    "journal_exclusions":["invalid user","publickey","localized messages"],
                     "auth_threshold":cfg.threshold(),
                     "normalized":cfg.normalized(),
                     "integrity":cfg.integrity,

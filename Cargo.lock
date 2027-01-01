@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "aevr"
-version = "0.2.1-dev.1"
+version = "0.3.0-dev.1"
 dependencies = [
  "rusqlite",
  "rustix",

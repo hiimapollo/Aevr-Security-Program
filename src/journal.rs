@@ -148,6 +148,20 @@ mod tests {
         }
     }
     #[test]
+    fn key_fingerprint_is_out_of_profile() {
+        let mut v = fixture();
+        v["MESSAGE"] = json!(
+            "Accepted publickey for fixture from 192.0.2.2 port 2222 ssh2: ED25519 SHA256:fixture"
+        );
+        assert!(decode(v.to_string().as_bytes(), 100).is_none());
+    }
+    #[test]
+    fn invalid_user_is_not_an_account() {
+        let mut v = fixture();
+        v["MESSAGE"] = json!("Invalid user fixture from 192.0.2.2 port 22");
+        assert!(decode(v.to_string().as_bytes(), 100).is_none());
+    }
+    #[test]
     fn arbitrary_truncations() {
         let text = fixture().to_string();
         for i in 0..text.len() {
