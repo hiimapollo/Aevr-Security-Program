@@ -4,7 +4,7 @@
   <p><strong>Self-hosted server protection, with security and privacy built in from the start.</strong></p>
 
   <p>
-    <img alt="Development stage: M2.1 preview" src="https://img.shields.io/badge/stage-M2.1%20preview-4a78e5?style=flat-square" />
+    <img alt="Development stage: M3 preview" src="https://img.shields.io/badge/stage-M3%20preview-4a78e5?style=flat-square" />
     <img alt="Target platform: Linux" src="https://img.shields.io/badge/target-Linux-293649?style=flat-square" />
     <img alt="Deployment: self-hosted" src="https://img.shields.io/badge/deployment-self--hosted-293649?style=flat-square" />
     <img alt="Release: not available" src="https://img.shields.io/badge/release-not%20available-64748b?style=flat-square" />
@@ -14,29 +14,28 @@
 </div>
 
 > [!IMPORTANT]
-> **Aevr M2.1 is a monitor-only developer preview.** The default branch is the project overview; implementation is available on [dev/m2-1-hardening](https://github.com/hiimapollo/Aevr-Security-Program/tree/dev/m2-1-hardening). No supported release or production protection guarantee exists. Do not treat this preview as an active layer of server protection.
+> **Aevr M3 is a monitor-only developer preview.** The default branch is the project overview; implementation is available on [dev/m3-device-trust](https://github.com/hiimapollo/Aevr-Security-Program/tree/dev/m3-device-trust). No supported release or production protection guarantee exists.
 
 ## Current development preview
 
-| | M2.1 status |
+| | M3 status |
 | :--- | :--- |
 | **Detection** | 11 explainable rules for explicitly supplied authentication, connection, listener and HTTP observations; reserved aggregate capacity and narrow SSH journal export support |
 | **File integrity** | One approved regular-file baseline; changes produce alerts, not quarantine |
-| **Antivirus** | Optional, on-demand ClamAV integration for one explicitly selected plain ASCII text file up to 1 MiB; fresh signed definitions, alert-only, no quarantine | 
-| **Verification** | 180/180 distinct checks passed: 161 defensive/resilience, 16 functional, 3 scanner verdict controls; independently rerun in isolated local fixtures on December 31, 2026 ET |
-| **Not available** | Binary/archive/whole-host antivirus coverage, automatic blocking, upstream DDoS mitigation, production collectors and remote management |
+| **Antivirus** | Optional, on-demand ClamAV check of one explicitly selected plain ASCII text file up to 1 MiB; signed definitions, alert-only |
+| **Device trust** | One manually confirmed pair, pinned mutual TLS 1.3, expiring scoped read-only identity, health and alert-count responses; isolated socket-pair lab only |
+| **Verification** | 229/229 distinct checks passed: 204 defensive/resilience, 22 functional and 3 scanner verdict controls; independently rerun in disposable offline fixtures on Dec 31, 2026 ET |
+| **Not available** | Production gateway or automatic blocking, live LAN pairing, whole-host antivirus, upstream DDoS mitigation and remote management |
 
-[Browse M2.1 source](https://github.com/hiimapollo/Aevr-Security-Program/tree/dev/m2-1-hardening) · [Test evidence](https://github.com/hiimapollo/Aevr-Security-Program/blob/e5566170563446576687c4431242697cd82bbc94/docs/M2-1-EVIDENCE.md) · [Developer instructions](https://github.com/hiimapollo/Aevr-Security-Program/blob/dev/m2-1-hardening/docs/DEVELOPMENT.md) · [Scanner controls](https://github.com/hiimapollo/Aevr-Security-Program/blob/dev/m2-1-hardening/docs/SCANNER.md)
+[Browse M3 source](https://github.com/hiimapollo/Aevr-Security-Program/tree/dev/m3-device-trust) · [Test evidence](https://github.com/hiimapollo/Aevr-Security-Program/blob/01a5bab15a9124ee7cc122ba511ad02a4118b3bd/docs/M3-EVIDENCE.md) · [Pairing lab](https://github.com/hiimapollo/Aevr-Security-Program/blob/dev/m3-device-trust/docs/PAIRING.md) · [Developer instructions](https://github.com/hiimapollo/Aevr-Security-Program/blob/dev/m3-device-trust/docs/DEVELOPMENT.md)
 
-The separate scanner used roughly 966 MiB peak sampled PSS during qualification; it does not run continually. The harmless EICAR test and two clean controls verify only the narrow scanner profile, not real-world detection rates.
-
-Use a fresh disposable workspace. Aevr does not automatically discover all activity on a server. NGINX's own rate-limiting fixture is not Aevr enforcement. Physical deployment, extended reliability testing and an independent security audit are still outstanding. The SSH journal adapter accepts a narrow password-event format from a trusted producer, not arbitrary SSH logs.
+The separate optional scanner used roughly 966 MiB peak sampled PSS during qualification; it does not run continually. A harmless EICAR test and two clean controls verify only the narrow scanner profile, not real-world detection rates. Pairing was tested over private anonymous socket pairs in an isolated lab under one guest UID, not across independent physical devices. Use disposable workspaces; do not rely on this preview as an active defense layer. External audit, long-duration testing and real deployment remain outstanding.
 
 ## Overview
 
 Aevr (pronounced *ever*) is a forthcoming defensive security platform from Orvyn Corporation. It is designed for developers, system administrators, independent hosting operators and self-hosters who need to understand what is happening on their infrastructure, identify suspicious activity, and respond without adding unnecessary overhead or complexity.
 
-Aevr's goal is to bring host monitoring, explainable security alerts and carefully controlled protective actions into one coherent system. It will run alongside existing servers and services rather than require users to move their infrastructure into a hosted platform.
+Aevr's long-term goal is a free, self-hostable alternative to hosted web security gateways, combining its own reverse proxy and application-layer defenses with host monitoring, explainable alerts and carefully controlled protective actions. Administrators will retain control of their infrastructure and data. Distributed edge capacity, DNS, TLS lifecycle and caching are future research directions, not implemented features; the software license is still pending. Self-hosting requires the operator's own computing and connectivity.
 
 | Design principle | What it means |
 | :--- | :--- |
@@ -62,7 +61,7 @@ The following table describes the intended full platform, including work not yet
 | Incident management | Explainable findings, operator actions, audit history and redacted notifications. |
 | System administration | CLI, optional authenticated local dashboard and resource/coverage health. |
 
-Aevr is not a replacement for upstream DDoS mitigation, a maintained operating system, a secure application architecture, reliable backups, or sound administrative practices. An on-server agent cannot prevent a saturated upstream network link. Aevr does not intend to perform retaliation or unauthorized testing.
+Aevr aims to offer an independent security gateway, but a single server cannot absorb traffic beyond its upstream link capacity. Large volumetric DDoS defense requires real distributed capacity or upstream mitigation. Aevr complements maintained operating systems, secure application architectures, backups and sound administrative practices. No retaliation or unauthorized testing.
 
 ## How Aevr is intended to work
 
@@ -103,12 +102,13 @@ Linux servers are the initial target. Debian 13 and Ubuntu 24.04 LTS are the fir
 | M1 | Minimal unprivileged core, configuration, CLI and local fixture intake | [Developer preview](https://github.com/hiimapollo/Aevr-Security-Program/tree/dev/m1-core) |
 | M2 | Explainable detection, alert lifecycle and file integrity | [Monitor-only preview](https://github.com/hiimapollo/Aevr-Security-Program/tree/dev/m2-monitor); further qualification pending |
 | M2.1 | Scanner coverage, collector qualification and reliability hardening | [Developer preview](https://github.com/hiimapollo/Aevr-Security-Program/tree/dev/m2-1-hardening); wider scanner and production qualification pending |
-| M3 | Optional local device discovery, authenticated pairing and scoped read-only administration | Design only; implementation pending |
-| Later | Restricted enforcement, reverse-proxy and API integrations, temporary actions and safe recovery | Deferred until independently qualified |
-| Later | Local dashboard, notifications and administration | Planned |
-| Later | Packaging, performance testing, security review and release readiness | Planned |
+| M3 | Authenticated device trust, scoped read-only projections | [Offline lab preview](https://github.com/hiimapollo/Aevr-Security-Program/tree/dev/m3-device-trust) |
+| M4 | Independent security gateway, reverse-proxy and API defense policy lab | In development; no production activation |
+| M5 | Malware and host hygiene | Planned |
+| M6 | Operator experience, dashboard and recovery | Planned |
+| M7 | Packaging, performance testing, security review and release qualification | Planned |
 
-There is no announced release date. Each milestone must meet its verification criteria before being presented as complete. Later milestones are subject to change; see the [current preview roadmap](https://github.com/hiimapollo/Aevr-Security-Program/blob/dev/m2-1-hardening/docs/MILESTONES.md).
+There is no announced release date. Each milestone must meet its verification criteria before being presented as complete. Later milestones are subject to change; see the [current preview roadmap](https://github.com/hiimapollo/Aevr-Security-Program/blob/dev/m3-device-trust/docs/NEXT-MILESTONES.md).
 
 ## Project documentation
 
