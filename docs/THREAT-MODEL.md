@@ -39,3 +39,9 @@ Local audit is sensitive and mutable by its writer. Record actor, time, reason, 
 ## Review basis
 
 Use [NIST SSDF 1.1, final SP 800-218](https://csrc.nist.gov/pubs/sp/800/218/final) as a process baseline. Assign ownership and tools in M0 (PO), protect builds and releases (PS), review design, code and verification evidence each milestone (PW), then triage reports, remediate and record root causes (RV). Map applicable [OWASP ASVS 5.0.0](https://asvs.owasp.org/) Level 2 requirements to versioned IDs, tests, results and justified exclusions before M5 acceptance, especially validation, browser controls, APIs, authentication, session management, authorization, TLS and logging. These are review targets. No compliance claim. Reopen this register on any new privilege, source, transport, retention or distribution change.
+
+## M2.1 residual risks
+
+A writer can fabricate journal metadata or omit records. Cursor filtering is bounded and volatile. A noisy client can exhaust its rule family. Separate route capacity protects aggregate evaluation but cannot recover events lost before parsing. Baselines require anonymous temporary files and atomic no-replace publication. Unsupported filesystems fail creation. Leave old staging names untouched for offline review.
+
+Treat the [scanner kit](SCANNER.md), runtime libraries and supervisor as trust dependencies. Verify immutable staging and definition age. Namespace isolation reduces worker access but shares the host kernel and launching UID. Reserve memory independently and require a dedicated account and aggregate resource controls before service deployment. A clean snapshot cannot rule out later replacement or missed content. Never act automatically on a match.

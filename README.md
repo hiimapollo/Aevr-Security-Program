@@ -4,7 +4,7 @@
   <p><strong>Self-hosted server protection, with security and privacy built in from the start.</strong></p>
 
   <p>
-    <img alt="Development stage: M2 preview" src="https://img.shields.io/badge/stage-M2%20preview-4a78e5?style=flat-square" />
+    <img alt="Development stage: M2.1 preview" src="https://img.shields.io/badge/stage-M2.1%20preview-4a78e5?style=flat-square" />
     <img alt="Target platform: Linux" src="https://img.shields.io/badge/target-Linux-293649?style=flat-square" />
     <img alt="Deployment: self-hosted" src="https://img.shields.io/badge/deployment-self--hosted-293649?style=flat-square" />
     <img alt="Release: not available" src="https://img.shields.io/badge/release-not%20available-64748b?style=flat-square" />
@@ -14,7 +14,7 @@
 </div>
 
 > [!IMPORTANT]
-> **M2 monitor-only developer preview.** Build from source to review local alerts from normalized events, selected NGINX logs and a single file baseline. No automatic blocking, antivirus engine, remote access or supported release. Use a fresh disposable workspace. See [developer instructions](docs/DEVELOPMENT.md) and [test evidence](docs/M2-EVIDENCE.md).
+> **M2.1 monitor-only developer preview.** Build from source to review local alerts from normalized events, selected NGINX logs and a single file baseline. A curated SSH journal export and an optional [offline ClamAV text check](docs/SCANNER.md) are available for isolated tests. No automatic blocking, remote access or supported release. Use a fresh disposable workspace. See [developer instructions](docs/DEVELOPMENT.md) and [test evidence](docs/M2-1-EVIDENCE.md).
 
 ## Overview
 
@@ -93,7 +93,7 @@ Linux servers are the initial target. Debian 13 and Ubuntu 24.04 LTS are the fir
 | :--- | :--- | :--- |
 | M0 | Product specification, threat model, architecture and testing strategy | Design complete |
 | M1 | Minimal unprivileged core, configuration, CLI and local collectors | Core tested, platform qualification open |
-| M2 | Explainable detection, request anomalies and file integrity | Partial developer preview |
+| M2.1 | Detection under load, SSH exports, integrity and opt-in text scanning | Developer preview |
 | M3 | Opt-in local discovery and authenticated device pairing | Design only |
 | M4 | Reverse-proxy and API controls | Isolated fixtures only |
 | M5 | Local dashboard, notifications and administration | Planned |

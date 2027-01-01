@@ -1,6 +1,6 @@
 # Development roadmap
 
-The [M2 preview](DEVELOPMENT.md) adds eleven local review rules and a separate producer UID option. The [test record](M2-EVIDENCE.md) covers synthetic events, a minimal Linux guest and an isolated NGINX fixture. Production collector packaging, scanner integration, full resource trials and distro qualification remain open. See the [detailed gates](MILESTONES.md). Public releases require explicit project-owner approval.
+The [M2.1 preview](DEVELOPMENT.md) adds eleven local review rules and a separate producer UID option. The [test record](M2-1-EVIDENCE.md) covers synthetic events, a minimal Linux guest and an isolated NGINX fixture. Production collector packaging, general binary scanning, full resource trials and distro qualification remain open. See the [detailed gates](MILESTONES.md). Public releases require explicit project-owner approval.
 
 | Stage | Work | Acceptance gate |
 | --- | --- | --- |
@@ -14,9 +14,9 @@ The [M2 preview](DEVELOPMENT.md) adds eleven local review rules and a separate p
 
 ## Current work and next decision
 
-- **M2-A** accepts bounded normalized inputs. Add reviewed journal export and listener adapters before advertising OS-level coverage.
+- **M2-A** accepts bounded normalized inputs. A curated SSH journal export is available. Qualify live collectors and listener adapters before advertising OS-level coverage.
 - **M2-B** observes routes and tests native NGINX behavior in isolation. Operator-approved production configuration, automatic expiry, rollback and independent availability checks are still required.
-- **M2-C** checks a single baseline. Next, qualify a maintained local scanner with explicit operator consent, provenance checks and resource limits in a disposable guest. No removal or quarantine.
+- **M2-C** checks a single baseline. An [offline scanner](SCANNER.md) was tested on selected text files. Binary, archive and production scanner isolation gates remain open. No removal or quarantine.
 - **M2-D** provides CLI coverage, rule previews, redacted exports, audit and offline acknowledgement. Package inventory, incident resolution, purge and dashboard remain future work.
 
 [Device trust design](PAIRING.md) is preparation only. The original temporary firewall helper proposal is deferred and requires independent review. No remote or privileged execution is authorized by this roadmap.

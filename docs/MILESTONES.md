@@ -1,6 +1,6 @@
 # Roadmap v0.1 and verification plan
 
-See [M2 evidence](M2-EVIDENCE.md) and [M1 history](EVIDENCE.md). The targets below remain acceptance criteria. The current roadmap moves device pairing into M3 and defers privileged enforcement.
+See [M2.1 evidence](M2-1-EVIDENCE.md), [M2 evidence](M2-EVIDENCE.md) and [M1 history](EVIDENCE.md). The targets below remain acceptance criteria. The current roadmap moves device pairing into M3 and defers privileged enforcement.
 Versions below are internal targets, not released packages. Each gate requires a reproducible record of revision, environment, test inputs, expected and actual results, limitations, reviewer and unresolved risks. A skipped required check leaves the gate open. Owner approves scope and release. Implementer supplies evidence. An independent reviewer evaluates privileged paths before activation. No live service tests.
 
 ## M0 · design v0.1
@@ -24,6 +24,10 @@ Check all six documents and internal links. Review every trust crossing against 
 Deliver authentication failures and login changes, selected file integrity, service state, local exposure and policy drift. Use curated auth export fixtures until a scoped real adapter passes permission and format checks. Mark unverified formats unsupported. For each rule test below, at and above threshold, time boundaries, duplicates, benign maintenance and missing data. Require exact expected alerts on labeled fixtures and zero incidents automatically confirmed. Publish fixture counts and false positives without extrapolating field accuracy.
 
 Verify bounded deduplication, confidence explanations, resolution history, redacted diagnostics, explicit purge, rejected invalid rules and no privileged action path. Test harmless edits, renames, symlinks and unstable files. Run property tests and at least 30 minutes of bounded fuzzing per parser and IPC decoder with zero unresolved crashes, hangs or cap violations. Retain minimized synthetic regressions.
+
+## M2.1 · 0.2.1-dev.1 qualification
+
+Retain 142 checks. Demonstrate aggregate route findings under key saturation, atomic baseline creation without replacement, SSH export attribution across UIDs and replay suppression. Require scanner absence, invalid definitions, timeouts and cancellation to withhold a clean verdict. Record one harmless positive and two clean controls in isolation. Broader file formats, a dedicated scanner account, overnight soak and service-level distro tests remain outside the verified profile.
 
 ## M3 · device trust and pairing
 

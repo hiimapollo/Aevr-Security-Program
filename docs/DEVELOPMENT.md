@@ -1,6 +1,6 @@
-# M2 monitor-only developer preview
+# M2.1 monitor-only developer preview
 
-Aevr can flag unusual patterns in one authorized input and changes to one selected file. Findings need operator review. There is no network listener, automatic response, antivirus scanner, installer, remote management, telemetry or production support. License pending.
+Aevr can flag unusual patterns in one authorized input and changes to one selected file. Findings need operator review. There is no network listener, automatic response, installer, remote management, telemetry or production support. License pending.
 
 **Start in a new disposable directory.** M2 extends the SQLite schema and refuses an M1 database. It does not upgrade or erase existing state. Keep the [M1 branch](https://github.com/hiimapollo/Aevr-Security-Program/tree/dev/m1-core) and its state separate.
 
@@ -17,6 +17,9 @@ sh tests/container.sh smoke
 sh tests/container.sh matrix
 sh tests/container.sh hardening
 sh tests/container.sh detection
+sh tests/container.sh pressure
+sh tests/container.sh auth
+sh tests/container.sh soak
 sh tests/container.sh metrics
 ```
 
@@ -69,7 +72,7 @@ Expect auth.fail.v1 and a local acknowledgement. The example uses a fresh databa
 | Setting | Meaning |
 | --- | --- |
 | version | Required integer 1. Flat TOML up to 65,536 bytes. Unknown keys, dotted keys, braces and brackets rejected. |
-| source | Omit for no event input. "fixture" accepts legacy v1 auth/service outcomes without threat rules. "normalized" accepts v2 and the v3 proxy format below. |
+| source | Omit for no event input. "fixture" accepts legacy v1 auth/service outcomes without threat rules. "normalized" accepts v2 and the v3 proxy format below. "journal" requires producer_uid and accepts the narrow export described below. |
 | producer_uid | Optional different nonroot UID. A trusted supervisor must supply a read-only regular file on stdin owned by this UID, mode 0600, one link. No path access needed. Unlink degrades coverage. Restart with a fresh descriptor for rotation. |
 | integrity | Default false. Selects only watched.bin. Run baseline once offline to approve content and metadata. |
 | auth_threshold | Normalized mode only. 3–20, default 5. |
@@ -81,7 +84,7 @@ Use 0700 for the working directory and 0600 for individual inputs, all owned by 
 
 Check validates configuration offline. Rules previews compiled definitions and disk settings. Restart after edits. Drift sets restart_required and the old policy stays active. A detected wall clock discontinuity over five seconds or backward movement pauses ingestion until restart. Exit 0 means successful operation or available coverage, 2 means degraded status, 3 means unavailable operation and 4 means invalid setup or usage. Errors use fixed JSON messages. Roll back by stopping the preview and returning to the untouched M1 workspace.
 
-Read status --json for actual coverage. A healthy poll can coexist with open alerts. Check unacknowledged, rules_active, readable, integrity, limited, gaps, interruptions, dropped_keys, low_space, source_oversize and restart_required. The built-in rule revision appears in each rule ID. No live rule feed or scanner definitions exist. last_poll_ms and uptime_ms are monotonic since service start. snapshot_age_ms over 1,500 marks a snapshot stale. Last event time is receipt time of the newest retained event. A readable but quiet file alone cannot prove that an upstream writer is alive.
+Read status --json for actual coverage. A healthy poll can coexist with open alerts. Check unacknowledged, rules_active, readable, integrity, limited, gaps, interruptions, dropped_keys, low_space, source_oversize and restart_required. The built-in rule revision appears in each rule ID. Use aevr rules for catalog 2.1.0 and configuration preview. Definitions are separately staged for [optional offline scanning](SCANNER.md). Check antivirus.state separately from core health. last_poll_ms and uptime_ms are monotonic since service start. snapshot_age_ms over 1,500 marks a snapshot stale. Last event time is receipt time of the newest retained event. A readable but quiet file alone cannot prove that an upstream writer is alive.
 
 ## Input contract
 
@@ -114,7 +117,24 @@ Admin is excluded. The ten-second login/API thresholds are 12/40 attributed requ
 - Poll every 200 ms normally, 25 ms during backlog and one second after storage errors. Read up to 64 KiB and 128 records per pass. Cap lines at 8 KiB. Partial lines wait. Oversize lines count once. Reject source files above 16 MiB. The producer must rotate them. Up to 512 in-memory keys. Counts of dropped key updates and interruptions cover this process lifetime. A restart loses correlation history.
 - Device, inode, offset, discard state and a SHA-256 digest of up to 256 preceding bytes accompany the transactional checkpoint. A changed checkpoint restarts from zero and records a gap. Rotation can lose unread tail data. Identical suffixes, missed rotations and same-UID interference can hide replacement. The digest is sensitive and has no authentication guarantee.
 - The database has a ceiling of 2,048 pages of 4 KiB. Journal storage is additional. Refuse writes during polling below 128 KiB available. SQLite journals, logs, input and exports require separate filesystem quotas. Address space is capped at 256 MiB, open descriptors at 64 and core dumps at zero. No cgroup CPU guarantee. Restore access or free space before relying on recovery. Do not delete a journal to recover.
-- Retain at most 4,096 normalized codes, 128 alert groups and 256 audit rows. Prune on commit or approximately every 30 seconds. Aggregate checkpoint counts persist. Logical expiration cannot guarantee physical erasure. Alerts coalesce by rule and scope for five minutes across clients. Signals counts matching evaluations. Evidence is the latest triggering count, listener port or file-change indicator. First and last are receipt seconds. Audit stores local UID, time and numeric action values. Startup coverage flags use bits 0–5 for normalized, direct, proxy, integrity, handoff and event input. Decision indices follow the compiled rules array.
+- Retain at most 4,096 normalized codes, 128 alert groups and 256 audit rows. Prune on commit or approximately every 30 seconds. Aggregate checkpoint counts persist. Logical expiration cannot guarantee physical erasure. Alerts coalesce by rule and scope for five minutes across clients. Signals counts matching evaluations. Evidence is the latest triggering count, listener port or file-change indicator. First and last are receipt seconds. Audit stores local UID, time and numeric action values. Startup coverage flags use bits 0–7 for normalized, direct, proxy, integrity, handoff, event input, journal and scanner. Decision indices follow the compiled rules array.
 - The integrity check reads one file of at most 1 MiB roughly each second. It compares SHA-256, device, inode, size, ownership, mode and modification/change times against a private baseline. Reads check elapsed time between chunks against 500 ms. Missing, unsafe, unstable or oversized files yield unavailable. A mismatch creates review evidence. No restore, deletion, automatic rebaseline or quarantine. A trusted offline operator must review changes before creating a fresh baseline.
 
-See [M2 evidence](M2-EVIDENCE.md) for limitations and [the roadmap](ROADMAP.md) for future work.
+See [M2.1 evidence](M2-1-EVIDENCE.md) for limitations and [the roadmap](ROADMAP.md) for future work.
+
+## SSH export and coverage
+
+Use version=1, source="journal", producer_uid=1002 and auth_threshold=3 in the disposable guest, one setting per line. Pass the read-only file described above. Do not grant the core membership in a journal group. A trusted producer must restrict input to authorized records, protect the export and handle rotation. The raw export may contain identifiers. Never include it in diagnostics.
+
+The [fixture](../tests/uml/export.sh) uses [journalctl JSON output](https://www.freedesktop.org/software/systemd/man/latest/journalctl.html) with _UID, _COMM, _SYSTEMD_UNIT and MESSAGE plus cursor, boot ID and realtime and monotonic timestamps. Sequence number and ID are paired when supplied. Accept only UID 0, ssh.service, sshd or sshd-session, whole-second ages 0–30 seconds and single-line Accepted or Failed password messages with an ASCII account, IP, port and ssh2 suffix. Public keys, invalid-user variants, localized messages, other units and delayed exports can increment invalid. This profile does not cover every login. Producer assertions are trusted, not independently authenticated by journal fields.
+
+The core converts identifiers to process-local correlation keys. It counts repeated cursors among the last 256 distinct tokens in repeated_cursors. Repeats contribute to accepted event codes but skip rule evaluation. Restart clears this cache. Hash collisions and older duplicates remain possible. Keep a durable producer checkpoint.
+
+Read coverage.last_input_ms relative to uptime_ms. input_idle after 60 seconds of inactivity is a cue to verify the producer. Quiet periods alone do not prove an outage. The 512 keys reserve 2 route totals, 128 client, 128 authentication, 64 login, 64 port and 126 remote entries. Check client_drops and dropped_keys for lost detail even if aggregate rules still work. attribution indicates configured client handling. An approved immediate proxy must replace untrusted forwarded values with one validated origin. Do not enable direct attribution behind a CDN. Multi-hop chains remain unsupported.
+
+## Preserve state across versions
+
+1. Stop input, scans and the core cleanly. Record the old binary, configuration, schema and pinned kit versions. If SQLite has a hot journal or pending WAL, recover with the original version in isolation before copying. Never discard sidecars.
+2. Make a private, consistent snapshot of configuration, database, baseline, result and checkpoint dependencies in a new restricted location. Keep sensitive producer data separately protected. Verify hashes, permissions and SQLite quick_check on an offline copy. Preserve the untouched original.
+3. Use a fresh working directory for qualification. M2.1 keeps config version 1 and the M2 database layout. New audit bits and journal scope 3 can confuse older readers. Do not point an older binary at upgraded state. M1 needs a separate directory. No automatic migration or destructive fallback is provided.
+4. Validate with aevr check, rules and a disposable startup. Confirm source identity, gaps and baseline before switching. Copied files can change inode or timestamps. Reapprove only after review. If validation fails, stop the new processes and restore the original binary and matching untouched state together. Reconcile missed input explicitly.
