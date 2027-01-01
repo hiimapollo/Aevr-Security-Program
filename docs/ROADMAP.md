@@ -7,10 +7,13 @@ The [M2.1 preview](DEVELOPMENT.md) adds eleven local review rules and a separate
 | M0 · Foundation | Product scope, architecture, threat model, platform assumptions, language and dependency decisions | Reviewed design, scoped components and a concrete test plan |
 | M1 · Core | Strict configuration, unprivileged runtime, bounded local storage, health and read-only collector | Unit and isolated deployment checks; documented permissions and resource measurements |
 | M2 · Detection | Rules, authentication monitoring, integrity findings and alert lifecycle | Explainable results, malformed-input tests, false-positive tests and monitor-only defaults |
-| M3 · Paired devices | Opt-in discovery and explicit pairing design | Separate review of consent, scoped access, mutual authentication, revocation and isolation |
-| M4 · Web and API | Supported reverse-proxy adapters, resource and rate controls | Benign bounded local load tests, correct proxy identity and real availability measurements |
-| M5 · Operator experience | CLI refinement, optional local dashboard and notifications | Authentication, authorization, privacy, keyboard accessibility and recovery checks |
-| M6 · Release readiness | Packages, upgrade/uninstall, security review, SBOM, signing and docs | Repeatable evidence, published known limitations and verified platform support |
+| M3 · Device Trust | Manual enrollment and read-only summaries | [Offline lab evidence](M3-EVIDENCE.md), independent activation review open |
+| M4 · Defense Policy Lab | Monitor-only recommendations and isolated adapter trials | No lockout, reversible leases and independent privilege review |
+| M5 · Malware and host hygiene | Scanner isolation and vulnerability inventory | Proven coverage and bounded failure |
+| M6 · Operator experience | Local dashboard, recovery and installation | Accessibility, authorization and clean recovery |
+| M7 · Release qualification | Long trials, security audit, provenance and signing | Independent evidence and explicit owner approval |
+
+See the [current decision gates and resource budgets](NEXT-MILESTONES.md). M4–M7 are proposals only.
 
 ## Current work and next decision
 
@@ -19,7 +22,7 @@ The [M2.1 preview](DEVELOPMENT.md) adds eleven local review rules and a separate
 - **M2-C** checks a single baseline. An [offline scanner](SCANNER.md) was tested on selected text files. Binary, archive and production scanner isolation gates remain open. No removal or quarantine.
 - **M2-D** provides CLI coverage, rule previews, redacted exports, audit and offline acknowledgement. Package inventory, incident resolution, purge and dashboard remain future work.
 
-[Device trust design](PAIRING.md) is preparation only. The original temporary firewall helper proposal is deferred and requires independent review. No remote or privileged execution is authorized by this roadmap.
+[Device trust](PAIRING.md) is limited to an offline lab. The original temporary firewall helper proposal is deferred and requires independent review. No remote or privileged execution is authorized by this roadmap.
 
 ## Release philosophy
 

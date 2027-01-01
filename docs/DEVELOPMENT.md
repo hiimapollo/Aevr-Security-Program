@@ -1,4 +1,4 @@
-# M2.1 monitor-only developer preview
+# M3 monitor-only developer preview
 
 Aevr can flag unusual patterns in one authorized input and changes to one selected file. Findings need operator review. There is no network listener, automatic response, installer, remote management, telemetry or production support. License pending.
 
@@ -21,6 +21,8 @@ sh tests/container.sh pressure
 sh tests/container.sh auth
 sh tests/container.sh soak
 sh tests/container.sh metrics
+# Optional offline pairing suite, see PAIRING.md for prerequisites
+sh tests/device.sh
 ```
 
 For the optional integration checks, point the following variables at verified local executables. Neither harness installs software. Use a disposable test environment. The minimal User-Mode Linux harness also requires x86_64 glibc, cpio, BusyBox, setpriv and socat. It builds a temporary initramfs containing test binaries and their libraries. Never run its init script on the host.
@@ -120,13 +122,13 @@ Admin is excluded. The ten-second login/API thresholds are 12/40 attributed requ
 - Retain at most 4,096 normalized codes, 128 alert groups and 256 audit rows. Prune on commit or approximately every 30 seconds. Aggregate checkpoint counts persist. Logical expiration cannot guarantee physical erasure. Alerts coalesce by rule and scope for five minutes across clients. Signals counts matching evaluations. Evidence is the latest triggering count, listener port or file-change indicator. First and last are receipt seconds. Audit stores local UID, time and numeric action values. Startup coverage flags use bits 0–7 for normalized, direct, proxy, integrity, handoff, event input, journal and scanner. Decision indices follow the compiled rules array.
 - The integrity check reads one file of at most 1 MiB roughly each second. It compares SHA-256, device, inode, size, ownership, mode and modification/change times against a private baseline. Reads check elapsed time between chunks against 500 ms. Missing, unsafe, unstable or oversized files yield unavailable. A mismatch creates review evidence. No restore, deletion, automatic rebaseline or quarantine. A trusted offline operator must review changes before creating a fresh baseline.
 
-See [M2.1 evidence](M2-1-EVIDENCE.md) for limitations and [the roadmap](ROADMAP.md) for future work.
+See [M3 evidence](M3-EVIDENCE.md) and the [isolated pairing workflow](PAIRING.md) for limitations and [the roadmap](ROADMAP.md) for future work.
 
 ## SSH export and coverage
 
 Use version=1, source="journal", producer_uid=1002 and auth_threshold=3 in the disposable guest, one setting per line. Pass the read-only file described above. Do not grant the core membership in a journal group. A trusted producer must restrict input to authorized records, protect the export and handle rotation. The raw export may contain identifiers. Never include it in diagnostics.
 
-The [fixture](../tests/uml/export.sh) uses [journalctl JSON output](https://www.freedesktop.org/software/systemd/man/latest/journalctl.html) with _UID, _COMM, _SYSTEMD_UNIT and MESSAGE plus cursor, boot ID and realtime and monotonic timestamps. Sequence number and ID are paired when supplied. Accept only UID 0, ssh.service, sshd or sshd-session, whole-second ages 0–30 seconds and single-line Accepted or Failed password messages with an ASCII account, IP, port and ssh2 suffix. Public keys, invalid-user variants, localized messages, other units and delayed exports can increment invalid. This profile does not cover every login. Producer assertions are trusted, not independently authenticated by journal fields.
+The [fixture](../tests/uml/export.sh) uses [journalctl JSON output](https://www.freedesktop.org/software/systemd/man/latest/journalctl.html) with _UID, _COMM, _SYSTEMD_UNIT and MESSAGE plus cursor, boot ID and realtime and monotonic timestamps. Sequence number and ID are paired when supplied. Accept only UID 0, ssh.service, sshd or sshd-session, whole-second ages 0–30 seconds and single-line Accepted or Failed password messages with an ASCII account, IP, port and ssh2 suffix. The rules preview lists exclusions. Public keys, invalid-user variants, localized messages, other units and delayed exports can increment invalid. This profile does not cover every login. Producer assertions are trusted, not independently authenticated by journal fields.
 
 The core converts identifiers to process-local correlation keys. It counts repeated cursors among the last 256 distinct tokens in repeated_cursors. Repeats contribute to accepted event codes but skip rule evaluation. Restart clears this cache. Hash collisions and older duplicates remain possible. Keep a durable producer checkpoint.
 
@@ -136,5 +138,5 @@ Read coverage.last_input_ms relative to uptime_ms. input_idle after 60 seconds o
 
 1. Stop input, scans and the core cleanly. Record the old binary, configuration, schema and pinned kit versions. If SQLite has a hot journal or pending WAL, recover with the original version in isolation before copying. Never discard sidecars.
 2. Make a private, consistent snapshot of configuration, database, baseline, result and checkpoint dependencies in a new restricted location. Keep sensitive producer data separately protected. Verify hashes, permissions and SQLite quick_check on an offline copy. Preserve the untouched original.
-3. Use a fresh working directory for qualification. M2.1 keeps config version 1 and the M2 database layout. New audit bits and journal scope 3 can confuse older readers. Do not point an older binary at upgraded state. M1 needs a separate directory. No automatic migration or destructive fallback is provided.
+3. Use a fresh working directory for qualification. M3 keeps config version 1 and the M2 database layout. New audit bits and journal scope 3 can confuse older readers. Do not point an older binary at upgraded state. M1 needs a separate directory. No automatic migration or destructive fallback is provided.
 4. Validate with aevr check, rules and a disposable startup. Confirm source identity, gaps and baseline before switching. Copied files can change inode or timestamps. Reapprove only after review. If validation fails, stop the new processes and restore the original binary and matching untouched state together. Reconcile missed input explicitly.

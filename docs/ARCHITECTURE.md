@@ -1,6 +1,6 @@
 # Proposed architecture
 
-**M2.1 developer preview.** An optional offline CLI runs a [sandboxed scanner](SCANNER.md) separately and exposes the latest assessment through a locked result file. The core owns storage and polling. Two bounded threads serve read-only health snapshots. A trusted supervisor may pass a read-only file from a separate producer. The CLI reads local SQLite reports and requires an exclusive offline lock for changes. The table below describes the target architecture. See [current boundaries](DEVELOPMENT.md) and [detailed design](DESIGN.md).
+**M3 developer preview.** The separate [device companion](PAIRING.md) consumes a live CLI projection over a fixed local invocation. It adds no pairing thread or listener to the core. An optional offline CLI runs a [sandboxed scanner](SCANNER.md) separately and exposes the latest assessment through a locked result file. The core owns storage and polling. Two bounded threads serve read-only health snapshots. A trusted supervisor may pass a read-only file from a separate producer. The CLI reads local SQLite reports and requires an exclusive offline lock for changes. The table below describes the target architecture. See [current boundaries](DEVELOPMENT.md) and [detailed design](DESIGN.md).
 
 | Component | Responsibility | Privilege model |
 | --- | --- | --- |

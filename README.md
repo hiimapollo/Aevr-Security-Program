@@ -4,17 +4,17 @@
   <p><strong>Self-hosted server protection, with security and privacy built in from the start.</strong></p>
 
   <p>
-    <img alt="Development stage: M2.1 preview" src="https://img.shields.io/badge/stage-M2.1%20preview-4a78e5?style=flat-square" />
+    <img alt="Development stage: M3 preview" src="https://img.shields.io/badge/stage-M3%20preview-4a78e5?style=flat-square" />
     <img alt="Target platform: Linux" src="https://img.shields.io/badge/target-Linux-293649?style=flat-square" />
     <img alt="Deployment: self-hosted" src="https://img.shields.io/badge/deployment-self--hosted-293649?style=flat-square" />
     <img alt="Release: not available" src="https://img.shields.io/badge/release-not%20available-64748b?style=flat-square" />
   </p>
 
-  [Overview](#overview) · [Protection](#planned-protection) · [Architecture](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
+  [Overview](#overview) · [Protection](#planned-protection) · [Architecture](docs/ARCHITECTURE.md) · [Roadmap](docs/NEXT-MILESTONES.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
 </div>
 
 > [!IMPORTANT]
-> **M2.1 monitor-only developer preview.** Build from source to review local alerts from normalized events, selected NGINX logs and a single file baseline. A curated SSH journal export and an optional [offline ClamAV text check](docs/SCANNER.md) are available for isolated tests. No automatic blocking, remote access or supported release. Use a fresh disposable workspace. See [developer instructions](docs/DEVELOPMENT.md) and [test evidence](docs/M2-1-EVIDENCE.md).
+> **M3 monitor-only developer preview.** Build from source to review local alerts from normalized events, selected NGINX logs and a single file baseline. A curated SSH journal export and an optional [offline ClamAV text check](docs/SCANNER.md) are available for isolated tests. The new [device trust lab](docs/PAIRING.md) uses mutual TLS on private socket pairs. No automatic blocking, network listener or supported release. Use a fresh disposable workspace. See [developer instructions](docs/DEVELOPMENT.md) and [test evidence](docs/M3-EVIDENCE.md).
 
 ## Overview
 
@@ -76,7 +76,7 @@ The diagram describes a proposed architecture, not a running deployment. Collect
 - [Architecture and trust boundaries](docs/ARCHITECTURE.md)
 - [Security design principles](docs/SECURITY-DESIGN.md)
 - [Product and platform scope](docs/PRODUCT.md)
-- [Development roadmap](docs/ROADMAP.md)
+- [Development roadmap](docs/NEXT-MILESTONES.md)
 
 ## Who Aevr is for
 
@@ -94,10 +94,11 @@ Linux servers are the initial target. Debian 13 and Ubuntu 24.04 LTS are the fir
 | M0 | Product specification, threat model, architecture and testing strategy | Design complete |
 | M1 | Minimal unprivileged core, configuration, CLI and local collectors | Core tested, platform qualification open |
 | M2.1 | Detection under load, SSH exports, integrity and opt-in text scanning | Developer preview |
-| M3 | Opt-in local discovery and authenticated device pairing | Design only |
-| M4 | Reverse-proxy and API controls | Isolated fixtures only |
-| M5 | Local dashboard, notifications and administration | Planned |
-| M6 | Packaging, performance testing, security review and release readiness | Planned |
+| M3 | Device trust and scoped read-only status | Offline lab |
+| M4 | Defense Policy Lab | Proposed |
+| M5 | Malware and host hygiene | Proposed |
+| M6 | Operator experience and recovery | Proposed |
+| M7 | Packaging, performance testing, security review and release readiness | Planned |
 
 There is no announced release date. Each milestone must meet its verification criteria before being presented as complete. See the [full roadmap](docs/ROADMAP.md).
 
@@ -108,7 +109,7 @@ There is no announced release date. Each milestone must meet its verification cr
 | [Product scope](docs/PRODUCT.md) | Target users, capabilities, limits and non-goals. |
 | [Architecture](docs/ARCHITECTURE.md) | Proposed modules and trust boundaries. |
 | [Security design](docs/SECURITY-DESIGN.md) | Security invariants, privacy and failure behavior. |
-| [Roadmap](docs/ROADMAP.md) | Milestones and acceptance gates. |
+| [Roadmap](docs/NEXT-MILESTONES.md) | Milestones and acceptance gates. |
 | [Security policy](SECURITY.md) | Responsible vulnerability reporting. |
 | [Contributing](CONTRIBUTING.md) | Development, test and review expectations. |
 | [Frequently asked questions](docs/FAQ.md) | Practical answers about the project. |

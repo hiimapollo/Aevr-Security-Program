@@ -1,6 +1,6 @@
 # Roadmap v0.1 and verification plan
 
-See [M2.1 evidence](M2-1-EVIDENCE.md), [M2 evidence](M2-EVIDENCE.md) and [M1 history](EVIDENCE.md). The targets below remain acceptance criteria. The current roadmap moves device pairing into M3 and defers privileged enforcement.
+Use the [current gates](NEXT-MILESTONES.md) for M3–M7. See [M3 evidence](M3-EVIDENCE.md), [M2.1 evidence](M2-1-EVIDENCE.md), [M2 evidence](M2-EVIDENCE.md) and [M1 history](EVIDENCE.md). The targets below remain acceptance criteria. The current roadmap moves device pairing into M3 and defers privileged enforcement.
 Versions below are internal targets, not released packages. Each gate requires a reproducible record of revision, environment, test inputs, expected and actual results, limitations, reviewer and unresolved risks. A skipped required check leaves the gate open. Owner approves scope and release. Implementer supplies evidence. An independent reviewer evaluates privileged paths before activation. No live service tests.
 
 ## M0 · design v0.1
@@ -31,9 +31,9 @@ Retain 142 checks. Demonstrate aggregate route findings under key saturation, at
 
 ## M3 · device trust and pairing
 
-Design only. Follow [device trust gates](PAIRING.md). No LAN interaction, automatic discovery, account changes or remote commands are part of M2.
+Offline socket-pair lab only. Follow [device trust gates](PAIRING.md). No LAN interaction, automatic discovery, account changes or remote commands are part of M2.
 
-## Deferred · temporary prevention
+## M4 · proposed defense policy lab and deferred temporary prevention
 
 Begin with a fake backend and preview. Require independent code and privilege review before enabling the real backend even in test VMs. Use disposable isolated VMs with console recovery and a separate management path. Never touch the developer firewall.
 
@@ -41,17 +41,21 @@ Begin with a fake backend and preview. Require independent code and privilege re
 - Over 100 short lease cycles require zero failed management probes including fresh connections, zero unintended blocks, revoke effective within 2 seconds and expiry within 2 seconds of requested lifetime even after killing helper and core. Verify actual benign connectivity independently of reported membership.
 - Test reboot, wall-clock jumps, disk full, manager reload, crash between intent and commit, disable and uninstall. No resurrected lease, extended timeout or unrelated edits. Unknown state must be visible. Block promotion on any lockout or unresolved privileged finding.
 
-## M4 · 0.4.0 proxy and API
+### Proxy and API
 
 Qualify one exact NGINX package per target, including compiled modules. Validate trusted and untrusted chains, mixed families, missing headers, shared clients, route isolation, normal bursts, request size, timeout and concurrency limits. Use a loopback fixture capped at 100 requests/s, 16 concurrent requests and 60 seconds per run. Replay a labeled abnormal-rate window and a benign burst through the read-only proxy collector. Require the expected finding only for the abnormal window. Require zero dry-run rejections, expected quota responses and retry guidance in enforced tests, no edge bans and successful rollback to the prior config. Document measured overhead and the upstream bandwidth limit.
 
-## M5 · 0.5.0 optional management
+## M5 · malware and host hygiene
+
+See [scanner and inventory gates](NEXT-MILESTONES.md).
+
+## M6 · operator experience
 
 Require zero reachable dashboard listeners when disabled and loopback-only access when enabled. Run the [threat register](THREAT-MODEL.md) tests for every role and endpoint, including session expiry, CSRF, injection, secret rotation and webhook failure using isolated stubs. Require no unauthorized data, mutations or egress. Complete the ASVS evidence matrix with no unresolved applicable failures. Keyboard-test all workflows, focus order, zoom at 200%, non-color status cues and screen-reader names. Verify every value against its source and show stale state when disconnected.
 
-## M6 · 0.6.0 release candidate
+## M7 · release qualification
 
-Qualify each advertised combination independently. Require two clean builds with matching unsigned payload digests, verified signatures and SBOM, successful clean install, upgrade, interrupted upgrade, rollback and removal. Complete a 24-hour soak per target and independent security review. Resolve all critical/high issues and document disposition for every remaining finding. Publish nothing without explicit owner approval. Decide on 1.0 only after support ownership and recovery instructions are verified.
+Qualify each advertised combination independently. Require two clean builds with matching unsigned payload digests, verified signatures and SBOM, successful clean install, upgrade, interrupted upgrade, rollback and removal. Complete a 48-hour soak per target and independent security review. Resolve all critical/high issues and document disposition for every remaining finding. Publish nothing without explicit owner approval. Decide on 1.0 only after support ownership and recovery instructions are verified.
 
 Later work needs separate gates for container isolation, vendor advisory accuracy, scanner isolation and quarantine restore, and finally fleet enrollment, revocation and tenant isolation. No dates implied.
 

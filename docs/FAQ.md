@@ -31,10 +31,10 @@ Only explicitly configured, security-relevant events with redaction and bounded 
 An optional authenticated local dashboard is planned. The CLI supports check, serve, status, rules, scan, scan-status, baseline, alerts, audit and offline ack.
 
 ### Can it scan for viruses or manage other devices?
-The optional [ClamAV adapter](SCANNER.md) checks one selected plain-text file per manual scan. Binary files and archives are outside coverage. Device management is unavailable. [Pairing](PAIRING.md) is a design only.
+The optional [ClamAV adapter](SCANNER.md) checks one selected plain-text file per manual scan. Binary files and archives are outside coverage. Device management is unavailable. The [offline pairing lab](PAIRING.md) permits three scoped read-only projections between simulated endpoints.
 
 ### How much RAM will it use?
-See the [short diagnostic sample](M2-1-EVIDENCE.md). Lightweight operation is a design requirement, and resource usage will be reported using actual repeatable tests.
+See the [short diagnostic sample](M3-EVIDENCE.md). Lightweight operation is a design requirement, and resource usage will be reported using actual repeatable tests.
 
 ### Is it open-source?
 An open-source implementation release is intended; the final license is pending. Public source visibility grants no general license.

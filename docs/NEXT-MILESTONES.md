@@ -1,0 +1,34 @@
+# M3–M7 decision gates
+
+This sequence supersedes older numbering. Only M3 has implementation scope here. Future budgets are proposed acceptance thresholds. Test with synthetic data and consenting disposable guests. Record exact revision, package provenance, CPU, peak and idle PSS, latency distribution, duration, dropped work, failures and skips. Compare against the same hardware, OS and load. Retain all previous regression suites. A missing required result, unauthorized access, secret disclosure, unexplained loss, management lockout or unresolved high-impact finding blocks promotion. Keep the feature disabled until reviewed and retested. Owner approval is separate from test success.
+
+## M3 · Device Trust
+
+[Lab evidence](M3-EVIDENCE.md) covers one manually confirmed pair, fresh mutual TLS and three scoped projections over inherited private sockets. Require zero data returned to unauthorized peers, no IP sockets, durable intent before disclosure, expiry and offline revocation. Limit one worker per endpoint, one request per session, eight attempts per ten seconds, a four-second deadline and 64 audit records. Target ≤32 MiB combined sampled identity exchange PSS, no idle companion and ≤32 MiB idle core PSS.
+
+Independent review, actual distinct-device custody, broker isolation, trusted time, backup rollback resistance and revocation across endpoints are open. No LAN activation, discovery, unattended service or remote commands. The next decision is whether to authorize a separate M4 lab after independent reproduction.
+
+## M4 · Defense Policy Lab
+
+Start with monitor-only, explainable recommendations and a simulator. Show affected route, trusted origin assumptions, exclusions, burst window, proposed lease and rollback. First qualify a native API rate limiter. Consider a separate minimal firewall helper only after independent privilege review. Use exclusively disposable owner-controlled VMs with console recovery, automatic expiration and explicit local approval per change. No remotely triggered changes or host activation.
+
+- Replay benign traffic at ≤100 requests/s, ≤16 concurrent connections for ≤60 seconds. Compare p95 latency to baseline with a target of ≤5% additional latency. Require no dry-run rejection, correct 429 and Retry-After in the approved fixture, and no impact on allowlisted admin paths, shared NAT or CDN edges.
+- Run 100 IPv4 and IPv6 lease cycles with fresh management probes. Require zero lockouts, unrelated rule changes or expired actions surviving restart. Verify revoke and expiry within two seconds. Stop on uncertain ownership, lost rollback or missing console access. Upstream link saturation requires provider mitigation.
+
+## M5 · Malware and host hygiene
+
+Separate scanner UID and cgroup first. Proposed starting limits are one job, 1.5 GiB aggregate memory, one CPU, 90 seconds elapsed and 64 MiB scratch. Require observable timeout, cancellation and OOM recovery with no stuck jobs or core outage. Requalify on small guests or disable the worker there.
+
+For each candidate file format, require clean controls and harmless standard test fixtures offline, bounded parsing, accurate unsupported and incomplete outcomes, and zero sample egress or automatic deletion. Test signed definition freshness, invalid signatures and rollback refusal. No clean verdict after truncated or skipped work. Add read-only inventory, SBOM correlation, vendor backport and configuration drift fixtures. Require an unknown result for ambiguous package mappings. No actual malware or automatic remediation.
+
+## M6 · Operator experience
+
+Build an optional local native or authenticated local web dashboard. Show actual source freshness, redacted incidents, evidence limits, policy previews and recovery guidance. Target zero dashboard processes when disabled, ≤128 MiB idle backend PSS and ≤32 MiB rotating diagnostics. Exercise every action as each role and unauthenticated. Require zero unauthorized reads or writes, accessible keyboard navigation, screen-reader names, 200% zoom and non-color status cues. Validate origin, session and injection defenses for web delivery.
+
+On clean Debian 13 and Ubuntu 24.04 guests each, perform three install, upgrade, interrupted recovery and removal cycles. Verify backup integrity, explicit retention choices, secure restored permissions and no unexpected units, credentials or firewall changes. Defer if recovery needs undocumented manual repair.
+
+## M7 · Release qualification
+
+Run ≥24 hours of coverage-guided fuzzing per untrusted parser and ≥48 hours of mixed-load soak per supported platform. Require no unresolved crash, hang, unbounded growth, unexplained loss or breached documented cap. Compare after warmup, with ≤10% idle PSS drift and <1% core idle CPU over 30 minutes. Revisit the threat model, commission independent audit, triage dependencies and resolve critical/high findings before promotion.
+
+Require two independent clean builds with identical unsigned payload digests, complete SBOM and provenance, offline-verifiable signatures, rejected tampering and unauthorized downgrades, documented key recovery and a vulnerability reporting channel. Block release without a license decision, support ownership and explicit owner approval. No public binary, installation or deployment is authorized by this plan.
