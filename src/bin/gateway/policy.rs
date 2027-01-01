@@ -18,8 +18,32 @@ struct Window {
     incomplete: bool,
 }
 
+// Store typed completions in the bounded ring. JSON encoding belongs to
+// explicit audit reads, not the per-request critical section.
+#[derive(serde::Serialize)]
+#[serde(untagged)]
+enum Event {
+    Control(Value),
+    Request {
+        ms: u64,
+        id: String,
+        route: &'static str,
+        reason: &'static str,
+        code: u16,
+        delivered: bool,
+    },
+}
+impl From<Value> for Event {
+    fn from(value: Value) -> Self {
+        Self::Control(value)
+    }
+}
+
 #[derive(Default)]
 pub struct Policy {
+    pending: VecDeque<Job>,
+    pub waiting: [bool; WORKERS],
+    pub stopping: bool,
     buckets: [HashMap<Option<IpAddr>, Bucket>; 2],
     preview: Option<Window>,
     lease: Option<Window>,
@@ -27,7 +51,7 @@ pub struct Policy {
     open_until: u64,
     probe: bool,
     generation: u64,
-    events: VecDeque<Value>,
+    events: VecDeque<Event>,
     evicted: u64,
     completed: u64,
     forwarded: u64,
@@ -50,12 +74,36 @@ pub struct Decision {
 }
 
 impl Policy {
-    fn log(&mut self, item: Value) {
+    fn log(&mut self, item: impl Into<Event>) {
         if self.events.len() == 64 {
             self.events.pop_front();
             self.evicted += 1;
         }
-        self.events.push_back(item);
+        self.events.push_back(item.into());
+    }
+
+    // Admission, claim, completion and control share the same mutex. There
+    // is no instant when a claimed job is absent from both queue and active.
+    pub fn admit(&mut self, job: Job) -> Result<Option<usize>, Job> {
+        if self.stopping || self.pending.len() >= 4 {
+            return Err(job);
+        }
+        self.pending.push_back(job);
+        let wake = self.waiting.iter().position(|v| *v);
+        if let Some(i) = wake {
+            self.waiting[i] = false;
+        }
+        Ok(wake)
+    }
+
+    pub fn claim(&mut self) -> Option<Job> {
+        let j = self.pending.pop_front()?;
+        self.started();
+        Some(j)
+    }
+
+    fn idle(&self) -> bool {
+        self.pending.is_empty() && self.active == 0 && !self.stopping
     }
 
     fn expire(&mut self, now: u64) {
@@ -85,7 +133,7 @@ impl Policy {
         let result = match parts.as_slice() {
             ["status"] => return self.status(now, enabled),
             ["audit"] => return json!({"evicted":self.evicted,"records":self.events}),
-            ["preview", _] if !route.is_empty() && self.lease.is_none() => {
+            ["preview", _] if !route.is_empty() && self.lease.is_none() && self.idle() => {
                 self.preview = Some(Window {
                     route,
                     end: now + 15000,
@@ -97,7 +145,7 @@ impl Policy {
             ["lease", _, seconds]
                 if enabled
                     && self.open_until == 0
-                    && self.active == 0
+                    && self.idle()
                     && !route.is_empty()
                     && self.lease.is_none()
                     && self
@@ -142,6 +190,7 @@ impl Policy {
           "completed":self.completed,"origin_attempts":self.forwarded,"would_limit":self.limited,
           "blocked":self.blocked,"key_pressure":self.pressure,"congested":self.congested,
           "invalid":self.invalid,"origin_errors":self.origin_errors,"delivery_errors":self.delivery_errors,
+          "queued":self.pending.len(),"outstanding":self.pending.len()+self.active as usize,
           "active":self.active,"peak":self.peak,"keys":self.buckets.each_ref().map(HashMap::len),
           "circuit":if self.open_until>now{"open"}else if self.open_until>0{"probe"}else{"closed"},
           "audit_evicted":self.evicted})
@@ -214,7 +263,7 @@ impl Policy {
         }
     }
 
-    pub fn started(&mut self) {
+    fn started(&mut self) {
         self.active += 1;
         self.peak = self.peak.max(self.active);
     }
@@ -222,8 +271,8 @@ impl Policy {
     pub fn finish(
         &mut self,
         now: u64,
-        id: &str,
-        route: &str,
+        id: String,
+        route: &'static str,
         d: &Decision,
         code: u16,
         delivered: bool,
@@ -266,7 +315,14 @@ impl Policy {
             }
         }
         self.completed += 1;
-        self.log(json!({"ms":now,"id":id,"route":route,"reason":d.reason,"code":code,"delivered":delivered}));
+        self.log(Event::Request {
+            ms: now,
+            id,
+            route,
+            reason: d.reason,
+            code,
+            delivered,
+        });
     }
 }
 
@@ -308,14 +364,123 @@ mod tests {
         let d = p.decide(&login(), 0, &[]);
         for code in [502, 502, 504, 200] {
             p.started();
-            p.finish(1, "fixture", "login", &d, code, true);
+            p.finish(1, "fixture".into(), "login", &d, code, true);
         }
         assert_eq!(p.decide(&login(), 1000, &[]).reason, "circuit_open");
         let probe = p.decide(&login(), 1001, &[]);
         assert!(probe.reject.is_none());
         assert_eq!(p.decide(&login(), 1001, &[]).reject, Some(503));
         p.started();
-        p.finish(1002, "fixture", "login", &probe, 502, true);
+        p.finish(1002, "fixture".into(), "login", &probe, 502, true);
         assert_eq!(p.decide(&login(), 1003, &[]).reason, "circuit_open");
+    }
+}
+
+#[cfg(test)]
+mod admission {
+    use super::*;
+
+    fn job(n: u8) -> Job {
+        let (s, _peer) = UnixStream::pair().unwrap();
+        Job {
+            s,
+            id: n.to_string(),
+            end: Instant::now() + INPUT_BUDGET,
+        }
+    }
+    fn preview() -> Policy {
+        let mut p = Policy::default();
+        assert_eq!(p.control("preview api", 0, true)["result"], "preview");
+        let r = http::Request {
+            route: "api",
+            client: None,
+            wire: vec![],
+        };
+        for _ in 0..9 {
+            p.decide(&r, 0, &[]);
+        }
+        assert_eq!(p.status(0, true)["affected"], 1);
+        p
+    }
+
+    #[test]
+    fn queued_before_worker_runs_cannot_be_overtaken() {
+        let mut p = preview();
+        assert!(p.admit(job(1)).is_ok());
+        assert_eq!(p.active, 0);
+        assert_eq!(p.control("lease api 5", 1, true)["result"], "denied");
+        assert_eq!(p.control("preview login", 1, true)["result"], "denied");
+        let j = p.claim().unwrap();
+        assert_eq!(p.status(2, true)["outstanding"], 1);
+        assert_eq!(p.control("lease api 5", 2, true)["result"], "denied");
+        p.finish(
+            3,
+            j.id,
+            "api",
+            &Decision {
+                reason: "would_limit",
+                reject: None,
+                generation: 0,
+            },
+            200,
+            true,
+        );
+        assert_eq!(p.control("lease api 5", 4, true)["result"], "leased");
+    }
+
+    #[test]
+    fn bounded_fifo_and_shutdown_drain() {
+        let mut p = Policy::default();
+        for i in 0..4 {
+            assert!(p.admit(job(i)).is_ok());
+        }
+        assert_eq!(p.admit(job(4)).unwrap_err().id, "4");
+        p.stopping = true;
+        for i in 0..4 {
+            assert_eq!(p.claim().unwrap().id, i.to_string());
+        }
+        assert!(p.admit(job(5)).is_err());
+        assert!(p.claim().is_none());
+    }
+
+    #[test]
+    fn revocation_precedes_waiting_jobs() {
+        let mut p = preview();
+        assert_eq!(p.control("lease api 5", 1, true)["result"], "leased");
+        assert!(p.admit(job(1)).is_ok());
+        assert_eq!(p.control("revoke", 2, true)["result"], "revoked");
+        let _j = p.claim().unwrap();
+        let r = http::Request {
+            route: "api",
+            client: None,
+            wire: vec![],
+        };
+        let d = p.decide(&r, 3, &[]);
+        assert_eq!(d.reason, "would_limit");
+        assert_eq!(d.reject, None);
+    }
+
+    #[test]
+    fn failed_delivery_invalidates_preview_before_idle() {
+        let mut p = preview();
+        assert!(p.admit(job(1)).is_ok());
+        let j = p.claim().unwrap();
+        p.finish(
+            1,
+            j.id,
+            "api",
+            &Decision {
+                reason: "within_budget",
+                reject: None,
+                generation: 0,
+            },
+            200,
+            false,
+        );
+        assert!(p.idle());
+        assert_eq!(p.control("lease api 5", 2, true)["result"], "denied");
+        let log = p.control("audit", 3, true);
+        assert_eq!(log["records"][1]["delivered"], false);
+        assert_eq!(log["records"][1]["id"], "1");
     }
 }

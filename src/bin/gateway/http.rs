@@ -17,36 +17,68 @@ fn remaining(end: Instant) -> io::Result<Duration> {
     Ok(left)
 }
 
-fn read(mut s: &UnixStream, end: Instant) -> Result<Vec<u8>, u16> {
-    let mut data = Vec::with_capacity(8192);
-    let mut buf = [0; 1024];
+pub type Buffer = [u8; 8193];
+
+// Ready local peers need no timeout-setting syscall. Wait only on EAGAIN,
+// recomputing the remaining absolute budget after every partial transfer.
+fn wait(s: &UnixStream, flags: PollFlags, end: Instant) -> io::Result<()> {
+    let timeout = rustix::event::Timespec::try_from(remaining(end)?)
+        .map_err(|_| io::ErrorKind::InvalidInput)?;
+    if poll(&mut [PollFd::new(s, flags)], Some(&timeout))? == 0 {
+        return Err(io::ErrorKind::TimedOut.into());
+    }
+    Ok(())
+}
+
+fn read<'a>(s: &UnixStream, end: Instant, buf: &'a mut Buffer) -> Result<&'a [u8], u16> {
+    use rustix::net::{RecvFlags, recv};
+    let mut used = 0;
     loop {
-        s.set_read_timeout(Some(remaining(end).map_err(|_| 408u16)?))
-            .map_err(|_| 400u16)?;
-        let n = s.read(&mut buf).map_err(|e| match e.kind() {
-            io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut => 408u16,
-            _ => 400,
-        })?;
-        if n == 0 {
-            return Ok(data);
+        remaining(end).map_err(|_| 408u16)?;
+        match recv(s, &mut buf[used..], RecvFlags::DONTWAIT) {
+            Ok((_, 0)) => return Ok(&buf[..used]),
+            Ok((_, n)) => {
+                used += n;
+                if used == buf.len() {
+                    return Err(413);
+                }
+            }
+            Err(rustix::io::Errno::AGAIN) => wait(s, PollFlags::IN, end).map_err(|e| {
+                if e.kind() == io::ErrorKind::TimedOut {
+                    408u16
+                } else {
+                    400
+                }
+            })?,
+            Err(_) => return Err(400),
         }
-        if data.len() + n > 8192 {
-            return Err(413);
-        }
-        data.extend_from_slice(&buf[..n]);
     }
 }
 
-fn write(mut s: &UnixStream, mut data: &[u8], end: Instant) -> io::Result<()> {
+fn write(s: &UnixStream, mut data: &[u8], end: Instant) -> io::Result<()> {
+    use rustix::net::{SendFlags, send};
     while !data.is_empty() {
-        s.set_write_timeout(Some(remaining(end)?))?;
-        let n = s.write(data)?;
-        if n == 0 {
-            return Err(io::ErrorKind::WriteZero.into());
+        remaining(end)?;
+        match send(s, data, SendFlags::NOSIGNAL | SendFlags::DONTWAIT) {
+            Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
+            Ok(n) => data = &data[n..],
+            Err(rustix::io::Errno::AGAIN) => wait(s, PollFlags::OUT, end)?,
+            Err(e) => return Err(e.into()),
         }
-        data = &data[n..];
     }
-    s.shutdown(Shutdown::Write)
+    Ok(())
+}
+
+// Canonical unsigned decimal without leading zeros or heap allocation.
+fn matches_length(value: &[u8], n: usize) -> bool {
+    !value.is_empty()
+        && value.len() <= 4
+        && (value.len() == 1 || value[0] != b'0')
+        && value.iter().all(u8::is_ascii_digit)
+        && value
+            .iter()
+            .fold(0usize, |acc, d| acc * 10 + (d - b'0') as usize)
+            == n
 }
 
 fn framing(data: &[u8]) -> Result<usize, u16> {
@@ -103,12 +135,18 @@ pub fn parse(data: &[u8], proxy: bool) -> Result<Request, u16> {
         {
             return Err(400);
         }
-        match h.name.to_ascii_lowercase().as_str() {
-            "host" if h.value == b"gateway.test" => host = true,
-            "content-length" if h.value == body.len().to_string().as_bytes() => length = true,
-            "connection" if h.value.eq_ignore_ascii_case(b"close") => (),
-            "content-type" if h.value == b"application/octet-stream" => (),
-            "x-forwarded-for" if proxy => {
+        match h.name {
+            key if key.eq_ignore_ascii_case("host") && h.value == b"gateway.test" => host = true,
+            key if key.eq_ignore_ascii_case("content-length")
+                && matches_length(h.value, body.len()) =>
+            {
+                length = true
+            }
+            key if key.eq_ignore_ascii_case("connection")
+                && h.value.eq_ignore_ascii_case(b"close") => {}
+            key if key.eq_ignore_ascii_case("content-type")
+                && h.value == b"application/octet-stream" => {}
+            key if key.eq_ignore_ascii_case("x-forwarded-for") && proxy => {
                 let ip = std::str::from_utf8(h.value)
                     .ok()
                     .and_then(|v| v.parse::<IpAddr>().ok())
@@ -133,7 +171,8 @@ pub fn parse(data: &[u8], proxy: bool) -> Result<Request, u16> {
     {
         return Err(400);
     }
-    let mut wire=format!("{method} /{route} HTTP/1.1\r\nHost: origin.test\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",body.len()).into_bytes();
+    let mut wire = Vec::with_capacity(160 + body.len());
+    write!(&mut wire,"{method} /{route} HTTP/1.1\r\nHost: origin.test\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",body.len()).expect("writing to Vec");
     wire.extend_from_slice(body);
     Ok(Request {
         route,
@@ -143,7 +182,9 @@ pub fn parse(data: &[u8], proxy: bool) -> Result<Request, u16> {
 }
 
 pub fn receive(s: &UnixStream, proxy: bool, end: Instant) -> Result<Request, u16> {
-    parse(&read(s, end)?, proxy)
+    let mut buf = [0; 8193];
+    let raw = profile::INPUT.measure(|| read(s, end, &mut buf))?;
+    profile::PARSE.measure(|| parse(raw, proxy))
 }
 
 fn response(data: &[u8]) -> Option<(u16, &[u8])> {
@@ -162,10 +203,16 @@ fn response(data: &[u8]) -> Option<(u16, &[u8])> {
         {
             return None;
         }
-        match h.name.to_ascii_lowercase().as_str() {
-            "content-length" if h.value == body.len().to_string().as_bytes() => length = true,
-            "connection" if h.value.eq_ignore_ascii_case(b"close") => (),
-            "content-type" if h.value == b"application/octet-stream" => (),
+        match h.name {
+            key if key.eq_ignore_ascii_case("content-length")
+                && matches_length(h.value, body.len()) =>
+            {
+                length = true
+            }
+            key if key.eq_ignore_ascii_case("connection")
+                && h.value.eq_ignore_ascii_case(b"close") => {}
+            key if key.eq_ignore_ascii_case("content-type")
+                && h.value == b"application/octet-stream" => {}
             _ => return None,
         }
     }
@@ -175,7 +222,11 @@ fn response(data: &[u8]) -> Option<(u16, &[u8])> {
     }
 }
 
-pub fn forward(req: &Request, identity: (u64, u64)) -> Result<(u16, Vec<u8>), u16> {
+pub fn forward<'a>(
+    req: &Request,
+    identity: (u64, u64),
+    buf: &'a mut Buffer,
+) -> Result<(u16, &'a [u8]), u16> {
     use rustix::net::{self, AddressFamily, SocketAddrUnix, SocketFlags, SocketType};
     let end = Instant::now() + Duration::from_millis(350);
     let connect = || -> io::Result<UnixStream> {
@@ -189,14 +240,22 @@ pub fn forward(req: &Request, identity: (u64, u64)) -> Result<(u16, Vec<u8>), u1
         net::connect(&fd, &SocketAddrUnix::new(ORIGIN)?)?;
         let s = UnixStream::from(fd);
         require(net::sockopt::socket_peercred(&s)?.uid == geteuid() && origin()? == identity)?;
-        s.set_nonblocking(false)?;
         Ok(s)
     };
-    let s = connect().map_err(|_| 502u16)?;
-    write(&s, &req.wire, end).map_err(|_| 502u16)?;
-    let data = read(&s, end).map_err(|c| if c == 408 { 504u16 } else { 502 })?;
-    let (code, body) = response(&data).ok_or(502u16)?;
-    Ok((code, body.to_vec()))
+    let s = profile::CONNECT.measure(connect).map_err(|_| 502u16)?;
+    let data = profile::UPSTREAM.measure(|| {
+        write(&s, &req.wire, end)
+            .and_then(|_| s.shutdown(Shutdown::Write))
+            .map_err(|e| {
+                if e.kind() == io::ErrorKind::TimedOut {
+                    504u16
+                } else {
+                    502
+                }
+            })?;
+        read(&s, end, buf).map_err(|c| if c == 408 { 504u16 } else { 502 })
+    })?;
+    profile::VALIDATE.measure(|| response(data)).ok_or(502u16)
 }
 
 pub fn reply(s: &UnixStream, code: u16, body: &[u8], id: &str) -> bool {
@@ -219,7 +278,8 @@ pub fn reply(s: &UnixStream, code: u16, body: &[u8], id: &str) -> bool {
     } else {
         ""
     };
-    let mut data=format!("HTTP/1.1 {code} {reason}\r\nConnection: close\r\nContent-Type: application/octet-stream\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Request-ID: {id}\r\n{retry}Content-Length: {}\r\n\r\n",body.len()).into_bytes();
+    let mut data = Vec::with_capacity(320 + body.len());
+    write!(&mut data,"HTTP/1.1 {code} {reason}\r\nConnection: close\r\nContent-Type: application/octet-stream\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Request-ID: {id}\r\n{retry}Content-Length: {}\r\n\r\n",body.len()).expect("writing to Vec");
     data.extend_from_slice(body);
     write(s, &data, Instant::now() + Duration::from_millis(100)).is_ok()
 }
@@ -260,5 +320,44 @@ mod tests {
             }
             bytes[i] = old;
         }
+    }
+}
+
+#[cfg(test)]
+mod boundary {
+    use super::*;
+
+    #[test]
+    fn exact_length_matches_canonical_decimal_only() {
+        for n in 0..=4096 {
+            assert!(matches_length(n.to_string().as_bytes(), n));
+            assert!(!matches_length(format!("0{n}").as_bytes(), n));
+        }
+        for input in [b"".as_slice(), b"+2", b"2 ", b"2,2", b"\xff"] {
+            assert!(!matches_length(input, 2));
+        }
+    }
+
+    #[test]
+    fn bounded_read_requires_eof_even_at_limit() {
+        for n in [8192, 8193] {
+            let (s, mut peer) = UnixStream::pair().unwrap();
+            peer.write_all(&vec![0; n]).unwrap();
+            peer.shutdown(Shutdown::Write).unwrap();
+            let mut buf = [0; 8193];
+            assert_eq!(
+                read(&s, Instant::now() + INPUT_BUDGET, &mut buf).map(<[u8]>::len),
+                if n == 8192 { Ok(n) } else { Err(413) }
+            );
+        }
+    }
+
+    #[test]
+    fn expired_queue_budget_denies_buffered_request() {
+        let (s, mut peer) = UnixStream::pair().unwrap();
+        peer.write_all(b"GET /login HTTP/1.1\r\nHost: gateway.test\r\n\r\n")
+            .unwrap();
+        peer.shutdown(Shutdown::Write).unwrap();
+        assert!(matches!(receive(&s, false, Instant::now()), Err(408)));
     }
 }

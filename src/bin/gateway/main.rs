@@ -2,6 +2,7 @@
 //! Explicit lab-only gateway. No IP sockets, resolver, remote administration or background service.
 mod http;
 mod policy;
+mod profile;
 
 use policy::{Decision, Policy};
 use rustix::{
@@ -17,11 +18,13 @@ use std::{
         fs::{FileTypeExt, MetadataExt, OpenOptionsExt},
         net::{UnixListener, UnixStream},
     },
-    sync::{Mutex, mpsc},
+    sync::{Condvar, Mutex},
     time::{Duration, Instant},
 };
 
 const ORIGIN: &str = "origin.sock";
+const WORKERS: usize = 4;
+const INPUT_BUDGET: Duration = Duration::from_millis(400);
 const FRONT: &str = "gateway.sock";
 fn require(ok: bool) -> io::Result<()> {
     if ok {
@@ -129,6 +132,7 @@ struct Lab {
     cfg: Config,
     origin: (u64, u64),
     policy: Mutex<Policy>,
+    ready: [Condvar; WORKERS],
 }
 
 fn deny(reason: &'static str, code: u16) -> Decision {
@@ -140,32 +144,56 @@ fn deny(reason: &'static str, code: u16) -> Decision {
 }
 
 impl Lab {
-    fn complete(&self, j: Job, route: &str, d: Decision, code: u16, body: &[u8]) {
-        let delivered = http::reply(&j.s, code, body, &j.id);
-        self.policy
-            .lock()
-            .unwrap()
-            .finish(now(), &j.id, route, &d, code, delivered);
+    fn complete(&self, j: Job, route: &'static str, d: Decision, code: u16, body: &[u8]) {
+        let written = profile::REPLY.measure(|| http::reply(&j.s, code, body, &j.id));
+        // Only the local half-close runs under the lock. Never hold it for
+        // socket reads, writes or upstream work. A client observing EOF can
+        // issue a control request without racing an unfinished audit update.
+        let mut p = self.policy.lock().unwrap();
+        let delivered = written && j.s.shutdown(std::net::Shutdown::Write).is_ok();
+        profile::AUDIT.measure(|| p.finish(now(), j.id, route, &d, code, delivered));
     }
+
+    fn worker(&self, index: usize) {
+        loop {
+            let mut p = self.policy.lock().unwrap();
+            let job = loop {
+                if let Some(j) = p.claim() {
+                    break j;
+                }
+                if p.stopping {
+                    return;
+                }
+                p.waiting[index] = true;
+                p = self.ready[index].wait(p).unwrap();
+                p.waiting[index] = false;
+            };
+            drop(p);
+            self.process(job);
+        }
+    }
+
     fn process(&self, j: Job) {
-        self.policy.lock().unwrap().started();
+        profile::HANDOFF.handoff(j.end);
         let r = match http::receive(&j.s, self.cfg.trusted_proxy_uid.is_some(), j.end) {
             Ok(r) => r,
             Err(code) => return self.complete(j, "none", deny("invalid", code), code, &[]),
         };
-        let d = self
-            .policy
-            .lock()
-            .unwrap()
-            .decide(&r, now(), &self.cfg.allow);
+        let d = profile::POLICY.measure(|| {
+            self.policy
+                .lock()
+                .unwrap()
+                .decide(&r, now(), &self.cfg.allow)
+        });
+        let mut buf = [0; 8193];
         let (code, body) = match d.reject {
-            Some(code) => (code, Vec::new()),
-            None => http::forward(&r, self.origin).unwrap_or_else(|code| (code, Vec::new())),
+            Some(code) => (code, &[][..]),
+            None => http::forward(&r, self.origin, &mut buf).unwrap_or_else(|code| (code, &[])),
         };
-        self.complete(j, r.route, d, code, &body);
+        self.complete(j, r.route, d, code, body);
     }
 
-    fn accept(&self, listener: &UnixListener, tx: mpsc::SyncSender<Job>) -> io::Result<()> {
+    fn accept(&self, listener: &UnixListener) -> io::Result<()> {
         let stdin = io::stdin();
         let mut control = Vec::new();
         let mut rng = File::open("/dev/urandom")?;
@@ -194,6 +222,10 @@ impl Lab {
                             self.cfg.lab_enforcement && origin_ok,
                         );
                         if line == "status" {
+                            #[cfg(feature = "gateway-profile")]
+                            {
+                                out["profile_ns"] = profile::snapshot();
+                            }
                             out["origin_identity_ok"] = origin_ok.into();
                             out["proxy_mode"] = self.cfg.trusted_proxy_uid.is_some().into();
                             out["allow_count"] = self.cfg.allow.len().into();
@@ -207,6 +239,7 @@ impl Lab {
             }
             if fds[1].revents().contains(PollFlags::IN) {
                 let (s, _) = listener.accept()?;
+                let end = Instant::now() + INPUT_BUDGET;
                 if !rustix::net::sockopt::socket_peercred(&s).is_ok_and(|p| p.uid == geteuid()) {
                     continue;
                 }
@@ -215,14 +248,16 @@ impl Lab {
                 let j = Job {
                     s,
                     id: format!("{:032x}", u128::from_ne_bytes(bytes)),
-                    end: Instant::now() + Duration::from_millis(400),
+                    end,
                 };
-                match tx.try_send(j) {
-                    Ok(()) => (),
-                    Err(mpsc::TrySendError::Full(j)) => {
-                        self.complete(j, "none", deny("congested", 503), 503, &[])
+                let mut p = self.policy.lock().unwrap();
+                match p.admit(j) {
+                    Ok(Some(i)) => self.ready[i].notify_one(),
+                    Ok(None) => (),
+                    Err(j) => {
+                        drop(p);
+                        self.complete(j, "none", deny("congested", 503), 503, &[]);
                     }
-                    Err(_) => return Err(io::ErrorKind::BrokenPipe.into()),
                 }
             }
         }
@@ -248,6 +283,7 @@ fn serve(cfg: Config) -> io::Result<()> {
         cfg,
         origin: origin()?,
         policy: Mutex::new(Policy::default()),
+        ready: std::array::from_fn(|_| Condvar::new()),
     };
     require(inode(&pinned)? == lab.origin)?;
     let listener = UnixListener::bind(FRONT)?;
@@ -256,21 +292,21 @@ fn serve(cfg: Config) -> io::Result<()> {
     let id = socket_id(FRONT)?;
     require(inode(&front)? == id)?;
     rustix::net::listen(&listener, 8)?;
-    let (tx, rx) = mpsc::sync_channel(4);
-    let rx = Mutex::new(rx);
     let result = std::thread::scope(|scope| {
-        for _ in 0..4 {
-            scope.spawn(|| {
-                loop {
-                    let job = rx.lock().unwrap().recv();
-                    match job {
-                        Ok(j) => lab.process(j),
-                        Err(_) => break,
-                    }
-                }
-            });
+        let lab = &lab;
+        let result = (0..WORKERS)
+            .try_for_each(|index| {
+                std::thread::Builder::new()
+                    .spawn_scoped(scope, move || lab.worker(index))
+                    .map(|_| ())
+            })
+            .and_then(|()| lab.accept(&listener));
+        // Also wake already-created workers on partial pool startup failure.
+        lab.policy.lock().unwrap().stopping = true;
+        for cv in &lab.ready {
+            cv.notify_one();
         }
-        lab.accept(&listener, tx)
+        result
     });
     require(socket_id(FRONT)? == id)?;
     fs::remove_file(FRONT)?;
