@@ -4,7 +4,7 @@
   <p><strong>Self-hosted server protection, with security and privacy built in from the start.</strong></p>
 
   <p>
-    <img alt="Development stage: M8 internal" src="https://img.shields.io/badge/stage-M8%20internal-4a78e5?style=flat-square" />
+    <img alt="Development stage: M8.1 internal" src="https://img.shields.io/badge/stage-M8.1%20internal-4a78e5?style=flat-square" />
     <img alt="Target platform: Linux" src="https://img.shields.io/badge/target-Linux-293649?style=flat-square" />
     <img alt="Deployment: self-hosted" src="https://img.shields.io/badge/deployment-self--hosted-293649?style=flat-square" />
     <img alt="Release: not available" src="https://img.shields.io/badge/release-not%20available-64748b?style=flat-square" />
@@ -14,6 +14,8 @@
 </div>
 
 > [!IMPORTANT]
+> **M8.1 · Integrated private edge.** [Review the four-role path and measured performance](docs/M8-1-EVIDENCE.md). One certificate-authorized operation crosses a private TLS adapter, Rust gateway and isolated test origin. Release remains on hold.
+
 > **M8 · Private edge defense.** [Explore the origin gate, request budgets and TLS fixture](docs/M8-EDGE.md) and [review measured results](docs/M8-EVIDENCE.md). Application-layer lab only. The release hold remains in effect.
 
 > **M7 · Internal core qualification.** [Review the results and remaining gates](docs/M7-EVIDENCE.md). Detected configuration changes pause intake until restart. Offline acknowledgements require a valid, current finding. The original gateway latency test still fails. No installation or release is approved.
@@ -113,6 +115,7 @@ Linux servers are the initial target. Debian 13 and Ubuntu 24.04 LTS are the fir
 | M6.1 | Corrective review | Performance gate failed, no promotion |
 | M7 | Internal assurance and packaging | Partial · release on hold |
 | M8 | Origin isolation, shared budgets and private TLS | [Lab only](docs/M8-EDGE.md) |
+| M8.1 | Integrated guest and performance review | [Internal evidence](docs/M8-1-EVIDENCE.md) |
 | M9–M10 | Resilience and conditional V1 review | [Future gates](docs/NEXT-MILESTONES.md) |
 
 There is no announced release date. Each milestone must meet its verification criteria before being presented as complete. See the [full roadmap](docs/ROADMAP.md).

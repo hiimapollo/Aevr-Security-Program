@@ -1,4 +1,6 @@
-# M8 internal developer preview
+# M8.1 internal developer preview
+
+See [the integrated guest and measurement commands](M8-1-EVIDENCE.md). Use only the outer test wrappers.
 
 For the separate gateway experiments use [the edge guide](M8-EDGE.md) and [isolated commands](M8-EVIDENCE.md). The core and Cargo package version remain at the M7 checkpoint.
 

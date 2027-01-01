@@ -2,6 +2,8 @@
 
 **Internal review only.** This branch tests origin access, bounded application requests and a private TLS adapter. The monitoring core does not start any of them. No Internet listener, host firewall rule, DNS operation, general proxy, managed certificates or cache. See the [test evidence](M8-EVIDENCE.md) and [base gateway protocol](GATEWAY.md).
 
+For the later combined path see [M8.1](M8-1-EVIDENCE.md). The following descriptions refer to the original M8 scenarios.
+
 ## Where the gate sits
 
 Three independent rehearsals use the actual Rust gateway. Their trust boundaries differ. A successful TLS fixture and a successful isolated origin fixture do not establish an integrated production path.

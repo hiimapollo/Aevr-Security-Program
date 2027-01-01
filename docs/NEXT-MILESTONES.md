@@ -45,6 +45,8 @@ Require two independent clean builds with identical unsigned payload digests, co
 
 Test maintained TLS, synthetic DNS records and certificate rotation and opt-in caching in private namespaces. Require controlled expiry, renewal and rollback, zero cross-host cache reuse, authenticated-response bypass and bounded eviction. No public issuance or DNS changes.
 
+The [M8.1 guest](M8-1-EVIDENCE.md) adds a narrow integrated test. The release hold and independent review requirements remain in effect.
+
 ## M9 · Resilience and independent assurance
 
 Exercise partition, restart, key rotation, identity revocation and stale policy recovery across consenting isolated nodes. Require evidence of bounded resource use and zero unauthorized state transitions. Repeat independent review after fixes. No global network capacity claim.
