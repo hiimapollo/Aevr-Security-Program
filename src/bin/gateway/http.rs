@@ -82,11 +82,7 @@ fn matches_length(value: &[u8], n: usize) -> bool {
 }
 
 fn framing(data: &[u8]) -> Result<usize, u16> {
-    let size = data
-        .windows(4)
-        .position(|w| w == b"\r\n\r\n")
-        .ok_or(400u16)?
-        + 4;
+    let size = memchr::memmem::find(data, b"\r\n\r\n").ok_or(400u16)? + 4;
     if size > 4096 {
         return Err(431);
     }

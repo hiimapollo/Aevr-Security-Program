@@ -19,6 +19,7 @@ Path("service").mkdir()
 os.chdir("service")
 Path("gateway.toml").write_text('version=1\norigin="origin.sock"\nenabled=true\n'
                                'trusted_proxy_uid=1000\nlab_enforcement=true\n')
+memcheck = sys.argv[1:] == ["memcheck"]
 allocations = sys.argv[1:] == ["allocations"]
 previous = 0
 begin = time.monotonic()
@@ -166,6 +167,11 @@ with socketserver.UnixStreamServer("origin.sock", Catalog) as service:
     # The separate allocation comparison also supports the original M4 binary.
     args = ["/gateway", "run-lab"]
     env = {}
+    if memcheck:
+        import resource
+        resource.setrlimit(resource.RLIMIT_NOFILE, (64, 64))
+        args = ["/valgrind", "--error-exitcode=42", "--leak-check=full",
+                "--track-origins=yes"] + args
     if allocations:
         args = ["/lib64/ld-linux-x86-64.so.2", "--preload", "/profiler.so"] + args
         env["DUMP_HEAPTRACK_OUTPUT"] = "/tmp/allocations"
@@ -179,7 +185,11 @@ with socketserver.UnixStreamServer("origin.sock", Catalog) as service:
         p.stdin.close()
         assert p.wait(timeout=3) == 0
         errors = p.stderr.read(16384)
-        assert not errors
+        if memcheck:
+            assert b"ERROR SUMMARY: 0 errors" in errors
+            print(errors.decode("ascii"))
+        else:
+            assert not errors
         if allocations:
             report = Path("/tmp/allocations").read_bytes()
             sizes = [int(line.split()[1], 16) for line in report.splitlines()

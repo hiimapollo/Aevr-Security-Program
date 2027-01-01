@@ -38,13 +38,20 @@ fn private(m: &fs::Metadata, mode: u32) -> bool {
 
 fn open_input(name: &str) -> io::Result<File> {
     use rustix::fs::OFlags;
-    let flags = OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::NOCTTY;
-    let f = File::options()
-        .read(true)
-        .custom_flags(flags.bits() as i32)
-        .open(name)?;
+    use std::os::fd::AsRawFd;
+    let pin = rustix::fs::open(
+        name,
+        OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        rustix::fs::Mode::empty(),
+    )?;
+    let pin = File::from(pin);
+    let before = pin.metadata()?;
+    require(before.is_file() && before.nlink() == 1 && private(&before, 0o600))?;
+    let f = File::open(format!("/proc/self/fd/{}", pin.as_raw_fd()))?;
     let m = f.metadata()?;
-    require(m.is_file() && m.nlink() == 1 && private(&m, 0o600))?;
+    require(
+        m.dev() == before.dev() && m.ino() == before.ino() && m.nlink() == 1 && private(&m, 0o600),
+    )?;
     Ok(f)
 }
 
@@ -181,7 +188,7 @@ impl Health {
             && !self.stale
             && !self.clock_jump
             && !self.low_space
-            && (self.sources == 0 || self.readable)
+            && (self.sources == 0 || (self.readable && self.last_poll_ms.is_some()))
             && self.storage_ok
             && !self.limited
             && self.gaps == 0
@@ -330,9 +337,7 @@ fn run() -> Result<u8, (u8, &'static str)> {
     let invalid = (4, "invalid_configuration");
     let unavailable = (3, "unavailable");
     let dir = File::open(".").map_err(|_| invalid)?;
-    let caps = rustix::thread::capabilities(None).map_err(|_| invalid)?;
-    if !caps.permitted.is_empty()
-        || !caps.effective.is_empty()
+    if !aevr::unprivileged()
         || rustix::process::getgid() != rustix::process::getegid()
         || geteuid().is_root()
         || geteuid() != getuid()

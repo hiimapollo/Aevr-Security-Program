@@ -9,6 +9,7 @@ use std::{
 };
 
 const KIT: &str = "/opt/aevr-av";
+const LOCK: &str = "scan.lock";
 const RESULT: &str = "scan.result";
 const MAGIC: &[u8] = b"AEVR-SCAN-1\n";
 const PINS: [(&str, &str); 6] = [
@@ -108,7 +109,7 @@ impl Report {
             _ => "No current verdict. Review the input, limits and worker status, then rescan.",
         };
         serde_json::json!({
-            "state":self.state,
+            "state":self.state,"receipt_version":1,"scope":"printable_ascii","bytes":self.target.map(|m|m[2]),
             "engine":self.engine_verified.then_some("ClamAV 1.4.7"),
             "definitions_unix":self.definitions_unix,
             "daily_version":self.daily_version,
@@ -133,11 +134,14 @@ impl Report {
         if !matches!(self.state, State::Clean | State::Detected) {
             return;
         }
-        if self.state == State::Clean
-            && (!self.engine_verified || self.daily_version.is_none() || self.database.is_none())
+        if !self.engine_verified
+            || self.daily_version != Some(28227)
+            || self.database.is_none()
+            || self.definitions_unix.is_none()
+            || self.definitions_unix > self.finished_unix
         {
             self.state = State::ScanFailed
-        } else if self.state == State::Clean && databases().ok() != self.database {
+        } else if databases().ok() != self.database {
             self.state = State::DefinitionsInvalid
         } else if !same_file(self.target) {
             self.state = State::FileChanged
@@ -163,13 +167,25 @@ fn load(f: &File) -> io::Result<Report> {
     require(bytes.len() <= 1024 && bytes.starts_with(MAGIC))?;
     Ok(serde_json::from_slice(&bytes[MAGIC.len()..])?)
 }
-fn save(f: &mut File, r: &Report) -> io::Result<()> {
-    f.rewind()?;
-    f.write_all(MAGIC)?;
-    f.write_all(&serde_json::to_vec(r)?)?;
-    let len = f.stream_position()?;
-    f.set_len(len)?;
-    f.sync_all()
+// Serialize on a stable inode, never on the replaceable receipt itself.
+fn save(r: &Report) -> io::Result<()> {
+    let mut stage = File::options()
+        .create_new(true)
+        .write(true)
+        .mode(0o600)
+        .open("scan.pending")?;
+    stage.write_all(MAGIC)?;
+    stage.write_all(&serde_json::to_vec(r)?)?;
+    stage.sync_all()?;
+    fs::rename("scan.pending", RESULT)?;
+    File::open(".")?.sync_all()
+}
+fn existing(name: &str) -> io::Result<Option<File>> {
+    match open_input(name) {
+        Ok(f) => Ok(Some(f)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
 }
 pub(super) fn status(enabled: bool, hours: u64) -> Report {
     if !enabled {
@@ -179,6 +195,17 @@ pub(super) fn status(enabled: bool, hours: u64) -> Report {
         state,
         ..Report::default()
     };
+    let Ok(lock) = existing(LOCK) else {
+        return fallback(State::ScanFailed);
+    };
+    if let Some(l) = &lock
+        && l.try_lock_shared().is_err()
+    {
+        return fallback(State::Running);
+    }
+    if !matches!(existing("scan.pending"), Ok(None)) {
+        return fallback(State::ScanFailed);
+    }
     let file = match open_input(RESULT) {
         Ok(f) => f,
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
@@ -190,8 +217,8 @@ pub(super) fn status(enabled: bool, hours: u64) -> Report {
         }
         Err(_) => return fallback(State::ScanFailed),
     };
-    if file.try_lock_shared().is_err() {
-        return fallback(State::Running);
+    if lock.is_none() {
+        return fallback(State::ScanFailed);
     }
     let Ok(mut r) = load(&file) else {
         return fallback(State::ScanFailed);
@@ -223,12 +250,23 @@ fn databases() -> io::Result<[[u64; 6]; 2]> {
         stamp(&asset("daily.cvd", 128 << 20)?)?,
     ])
 }
-fn pinned() -> io::Result<()> {
-    for (name, digest) in PINS {
+const APPROVED: [(&str, &str); 2] = [
+    (
+        "main.cvd",
+        "0b2182d229f46981ec8f535382222f7c9dfdd656b250ad47988b910a8d302365",
+    ),
+    (
+        "daily.cvd",
+        "26c87812416795d73f26f2c2b1ad4eaf4aba8c393de31ac489c30f254e43d6a6",
+    ),
+];
+fn pinned(files: &[(&str, &str)], max: u64, stop: &AtomicBool) -> io::Result<()> {
+    for &(name, digest) in files {
         let mut hash = Sha256::new();
-        let mut file = asset(name, 32 << 20)?;
+        let mut file = asset(name, max)?;
         let mut buf = [0; 65536];
         loop {
+            require(!stop.load(Ordering::Relaxed))?;
             let n = file.read(&mut buf)?;
             if n == 0 {
                 break;
@@ -353,10 +391,23 @@ impl Job {
     }
     fn execute(&self, cfg: &Config, report: &mut Report) -> Result<State, State> {
         use State::*;
-        pinned().map_err(|_| Unavailable)?;
+        pinned(&PINS, 32 << 20, &self.stop).map_err(|_| {
+            if self.stop.load(Ordering::Relaxed) {
+                Cancelled
+            } else {
+                Unavailable
+            }
+        })?;
         report.engine_verified = true;
         let mut daily = asset("daily.cvd", 128 << 20).map_err(|_| DefinitionsMissing)?;
         report.database = Some(databases().map_err(|_| DefinitionsMissing)?);
+        pinned(&APPROVED, 256 << 20, &self.stop).map_err(|_| {
+            if self.stop.load(Ordering::Relaxed) {
+                Cancelled
+            } else {
+                DefinitionsInvalid
+            }
+        })?;
         for path in ["/av/main.cvd", "/av/daily.cvd"] {
             let (code, output) = self.worker(&["/av/sigtool", "--info", path], Stdio::null())?;
             if code != 0 || !output.lines().any(|line| line == "Verification OK.") {
@@ -460,28 +511,24 @@ pub(super) fn run(cfg: &Config, scan: bool) -> io::Result<u8> {
     for sig in [signal_hook::consts::SIGINT, signal_hook::consts::SIGTERM] {
         signal_hook::flag::register(sig, stop.clone())?;
     }
-    let mut opts = File::options();
-    opts.read(true)
-        .write(true)
-        .custom_flags((OFlags::NOFOLLOW | OFlags::NONBLOCK).bits() as i32);
-    let (mut f, created) = match opts.create_new(true).open(RESULT) {
-        Ok(f) => (f, true),
-        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
-            (opts.create_new(false).open(RESULT)?, false)
-        }
-        Err(e) => return Err(e),
+    let lock = match existing(LOCK)? {
+        Some(f) => f,
+        None => File::options()
+            .create_new(true)
+            .mode(0o600)
+            .write(true)
+            .open(LOCK)?,
     };
-    let m = f.metadata()?;
-    require(m.is_file() && m.nlink() == 1 && private(&m, 0o600))?;
-    f.try_lock().map_err(|_| io::ErrorKind::WouldBlock)?;
-    if !created {
-        load(&f)?;
+    require(lock.metadata()?.len() == 0)?;
+    lock.try_lock().map_err(|_| io::ErrorKind::WouldBlock)?;
+    if let Some(old) = existing(RESULT)? {
+        load(&old)?;
     }
     let mut r = Report {
         state: State::Running,
         ..Default::default()
     };
-    save(&mut f, &r)?;
+    save(&r)?;
     let job = Job {
         stop,
         until: Instant::now() + Duration::from_secs(cfg.scan_timeout.unwrap_or(75)),
@@ -489,7 +536,17 @@ pub(super) fn run(cfg: &Config, scan: bool) -> io::Result<u8> {
     r.state = job.execute(cfg, &mut r).unwrap_or_else(|s| s);
     r.finished_unix = Some(now());
     r.refresh(cfg.av_age());
-    save(&mut f, &r)?;
+    save(&r)?;
     println!("{}", r.json());
     Ok(r.code())
+}
+
+#[test]
+fn detection_needs_provenance() {
+    let mut r = Report {
+        state: State::Detected,
+        ..Default::default()
+    };
+    r.refresh(24);
+    assert_eq!(r.state, State::ScanFailed);
 }

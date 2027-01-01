@@ -315,9 +315,12 @@ def main(args):
     global lock
     check(sys.flags.isolated and sys.flags.no_site and os.getuid() == os.geteuid() != 0)
     check(os.getgid() == os.getegid())
-    for line in Path("/proc/self/status").read_text().splitlines():
-        if line.startswith(("CapEff:", "CapPrm:")):
-            check(int(line.split()[1], 16) == 0)
+    with open("/proc/thread-self/status", "rb") as status:
+        data = status.read(16385)
+    check(len(data) <= 16384)
+    for field in (b"CapEff:", b"CapPrm:", b"CapInh:", b"CapAmb:"):
+        check([line[len(field):].strip() for line in data.splitlines()
+               if line.startswith(field)] == [b"0000000000000000"])
     os.umask(0o077)
     private(Path("."))
     check(len(args) == 1 and args[0] in (*OPS, "answer", "confirm", "list", "audit", "revoke")

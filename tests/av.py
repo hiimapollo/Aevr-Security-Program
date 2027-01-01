@@ -101,7 +101,18 @@ else:
     print("V11 oversized selection refused")
     target.write_bytes(b"clean control\n")
     measure("clean",0)
+    receipt = invoke("clean",0,"scan-status")
+    assert receipt["scope"]=="printable_ascii" and receipt["bytes"]==target.stat().st_size
+    assert receipt["daily_version"]==28227 and receipt["receipt_version"]==1
+    print("V18 bounded receipt metadata")
+    pending=Path("scan.pending")
+    pending.write_bytes(b"interrupted")
+    invoke("scan_failed",2,"scan-status")
+    assert subprocess.run(["/aevr","scan"],capture_output=True).returncode==3
+    assert pending.read_bytes()==b"interrupted"
+    pending.unlink()
     invoke("clean",0,"scan-status")
+    print("V19 interrupted publication blocks reuse until explicit recovery")
     print("V12 clean text after failures")
     target.write_bytes(b"other control\n")
     invoke("file_changed",2,"scan-status")

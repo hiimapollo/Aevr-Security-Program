@@ -292,22 +292,29 @@ fn serve(cfg: Config) -> io::Result<()> {
     let id = socket_id(FRONT)?;
     require(inode(&front)? == id)?;
     rustix::net::listen(&listener, 8)?;
-    let result = std::thread::scope(|scope| {
-        let lab = &lab;
-        let result = (0..WORKERS)
-            .try_for_each(|index| {
-                std::thread::Builder::new()
-                    .spawn_scoped(scope, move || lab.worker(index))
-                    .map(|_| ())
-            })
-            .and_then(|()| lab.accept(&listener));
-        // Also wake already-created workers on partial pool startup failure.
-        lab.policy.lock().unwrap().stopping = true;
-        for cv in &lab.ready {
-            cv.notify_one();
-        }
-        result
-    });
+    let lab = std::sync::Arc::new(lab);
+    let mut workers = Vec::with_capacity(WORKERS);
+    let result = (0..WORKERS)
+        .try_for_each(|index| {
+            let worker = lab.clone();
+            let handle = std::thread::Builder::new().spawn(move || worker.worker(index))?;
+            workers.push(handle);
+            Ok::<_, io::Error>(())
+        })
+        .and_then(|()| lab.accept(&listener));
+    // Drain every started worker even on partial pool startup failure.
+    lab.policy
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .stopping = true;
+    for cv in &lab.ready {
+        cv.notify_one();
+    }
+    let mut failed = false;
+    for handle in workers {
+        failed |= handle.join().is_err();
+    }
+    require(!failed)?;
     require(socket_id(FRONT)? == id)?;
     fs::remove_file(FRONT)?;
     result
@@ -316,10 +323,8 @@ fn serve(cfg: Config) -> io::Result<()> {
 fn run() -> io::Result<()> {
     use rustix::process::{Resource, Rlimit, setrlimit};
     rustix::process::umask(rustix::fs::Mode::from_raw_mode(0o077));
-    let caps = rustix::thread::capabilities(None)?;
     require(
-        caps.permitted.is_empty()
-            && caps.effective.is_empty()
+        aevr::unprivileged()
             && !geteuid().is_root()
             && geteuid() == rustix::process::getuid()
             && rustix::process::getgid() == rustix::process::getegid()

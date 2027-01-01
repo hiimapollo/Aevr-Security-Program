@@ -376,8 +376,14 @@ pub fn report(history: bool) -> Result<()> {
                 1 => "login",
                 2 => "api",
                 3 => "ssh",
-                _ => "host",
+                0 => "host",
+                _ => return Err(io::Error::other("scope").into()),
             };
+            require(
+                row.get::<_, u64>(3)? <= row.get::<_, u64>(4)?
+                    && row.get::<_, u64>(5)? > 0
+                    && row.get::<_, u8>(7)? <= 1,
+            )?;
             let source = if index == 9 {
                 "watched.bin"
             } else if scope == "ssh" {

@@ -10,6 +10,17 @@ case "$mode" in
     test "$(sha256sum tests/gateway.py | cut -d' ' -f1)" = "161b8059abdfce6fbb635aef6af47ec6881b3f13330369d1b85996ac9d482019" || exit 3
     suite=gateway ;;
   workload) suite=workload ;;
+  memcheck)
+    suite=workload
+    root=${AEVR_VG_ROOT:-$PWD/.local/m5/vg}
+    dbg=${AEVR_DBG_ROOT:-$PWD/.local/vg41}
+    set -- --ro-bind /usr/bin /usr/bin --ro-bind /usr/lib64 /usr/lib64 \
+      --ro-bind /usr/lib/python3.13 /usr/lib/python3.13 \
+      --ro-bind /usr/lib/x86_64-linux-gnu /usr/lib/x86_64-linux-gnu \
+      --ro-bind "$root/usr/bin/valgrind.bin" /valgrind \
+      --ro-bind "$root/usr/libexec/valgrind" /usr/libexec/valgrind \
+      --ro-bind "$dbg/usr/lib/debug" /usr/lib/debug
+    argument=memcheck ;;
   allocations)
     suite=workload
     root=${AEVR_HEAPTRACK_ROOT:-$PWD/.local/heap41pkg}
