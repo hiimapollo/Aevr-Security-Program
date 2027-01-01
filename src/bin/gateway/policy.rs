@@ -107,6 +107,11 @@ impl Policy {
         Some(j)
     }
 
+    pub fn shutdown(&mut self, now: u64) {
+        self.stopping = true;
+        self.control("revoke", now, false);
+    }
+
     fn idle(&self) -> bool {
         self.pending.is_empty() && self.active == 0 && !self.stopping
     }
@@ -474,6 +479,18 @@ mod admission {
         }
         assert!(p.admit(job(5)).is_err());
         assert!(p.claim().is_none());
+    }
+
+    #[test]
+    fn lost_control_cancels_lease_before_drain() {
+        let mut p = preview();
+        assert_eq!(p.control("lease api 5", 1, true)["result"], "leased");
+        assert!(p.admit(job(1)).is_ok());
+        p.shutdown(2);
+        assert!(p.admit(job(2)).is_err());
+        assert!(p.claim().is_some());
+        assert!(p.lease.is_none() && p.preview.is_none());
+        assert_eq!(p.control("preview api", 3, true)["result"], "denied");
     }
 
     #[test]

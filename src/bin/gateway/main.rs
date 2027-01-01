@@ -16,7 +16,7 @@ use std::{
     io::{self, Read, Write},
     net::IpAddr,
     os::unix::{
-        fs::{FileTypeExt, MetadataExt, OpenOptionsExt},
+        fs::{FileTypeExt, MetadataExt},
         net::{UnixListener, UnixStream},
     },
     sync::{Condvar, Mutex},
@@ -62,16 +62,36 @@ struct Config {
 fn private(m: &fs::Metadata, mode: u32) -> bool {
     m.uid() == geteuid().as_raw() && m.mode() & 0o7777 == mode
 }
+// Pin before opening data so a special file is never opened for I/O.
+fn private_bytes(name: &str, limit: usize) -> io::Result<Vec<u8>> {
+    use std::os::fd::AsRawFd;
+    let file = pin(name)?;
+    let m = file.metadata()?;
+    require(m.is_file() && m.nlink() == 1 && private(&m, 0o600) && m.len() <= limit as u64)?;
+    let mut data = Vec::new();
+    File::open(format!("/proc/self/fd/{}", file.as_raw_fd()))?
+        .take(limit as u64 + 1)
+        .read_to_end(&mut data)?;
+    let after = fs::symlink_metadata(name)?;
+    let key = |m: &fs::Metadata| {
+        (
+            m.dev(),
+            m.ino(),
+            m.ctime(),
+            m.ctime_nsec(),
+            m.len(),
+            m.mode(),
+            m.uid(),
+            m.nlink(),
+        )
+    };
+    require(data.len() as u64 == m.len() && key(&m) == key(&after))?;
+    Ok(data)
+}
+
 fn config() -> io::Result<Config> {
-    use rustix::fs::OFlags;
-    let f = File::options()
-        .read(true)
-        .custom_flags((OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::NOCTTY).bits() as i32)
-        .open("gateway.toml")?;
-    let m = f.metadata()?;
-    require(m.is_file() && m.nlink() == 1 && private(&m, 0o600))?;
-    let mut input = String::new();
-    f.take(2049).read_to_string(&mut input)?;
+    let input = String::from_utf8(private_bytes("gateway.toml", 2048)?)
+        .map_err(|_| io::ErrorKind::InvalidData)?;
     require(
         input.len() <= 2048
             && !input.contains(['{', '}'])
@@ -152,6 +172,17 @@ fn deny(reason: &'static str, code: u16) -> Decision {
 }
 
 impl Lab {
+    fn matches_disk(&self) -> bool {
+        config().is_ok_and(|c| {
+            c.enabled == self.cfg.enabled
+                && c.lab_enforcement == self.cfg.lab_enforcement
+                && c.allow == self.cfg.allow
+                && c.trusted_proxy_uid == self.cfg.trusted_proxy_uid
+                && c.contract.as_ref().map(|p| &p.hash)
+                    == self.cfg.contract.as_ref().map(|p| &p.hash)
+        })
+    }
+
     fn complete(&self, j: Job, route: &'static str, d: Decision, code: u16, body: &[u8]) {
         let written = profile::REPLY.measure(|| http::reply(&j.s, code, body, &j.id));
         // Only the local half-close runs under the lock. Never hold it for
@@ -243,39 +274,42 @@ impl Lab {
                         if line == "stop" {
                             return Ok(());
                         }
-                        let origin_ok = origin().is_ok_and(|v| v == self.origin);
                         let contract = self.cfg.contract.as_ref();
                         let approval = line
                             .strip_prefix("approve ")
-                            .and_then(|tail| tail.split_once(' '));
+                            .and_then(|v| v.split_once(' '));
                         let rewritten;
                         let line = match (contract, approval) {
-                            (Some(p), Some((hash, ttl)))
-                                if hash == p.hash
-                                    && config().is_ok_and(|c| {
-                                        c.enabled
-                                            && c.lab_enforcement
-                                            && c.allow == self.cfg.allow
-                                            && c.trusted_proxy_uid == self.cfg.trusted_proxy_uid
-                                            && c.contract.is_some_and(|v| v.hash == p.hash)
-                                    }) =>
-                            {
+                            (Some(p), Some((hash, ttl))) if hash == p.hash => {
                                 rewritten = format!("lease api {ttl}");
                                 &rewritten
                             }
                             (Some(_), _) if line.starts_with("lease api ") => "",
                             _ => line,
                         };
-                        let mut out = self.policy.lock().unwrap().control(
-                            line,
-                            now(),
-                            self.cfg.lab_enforcement && origin_ok,
-                        );
+                        let reporting = matches!(line, "status" | "snapshot");
+                        // Recheck every grant, including legacy login and rate-only grants.
+                        // Local disk I/O stays outside the admission lock.
+                        let current =
+                            (!reporting && !line.starts_with("lease ")) || self.matches_disk();
+                        let origin_ok = origin().is_ok_and(|v| v == self.origin);
+                        let gate = self.cfg.lab_enforcement && origin_ok && current;
+                        let mut out = {
+                            let mut policy = self.policy.lock().unwrap();
+                            let at = now();
+                            let mut result =
+                                policy.control(if reporting { "status" } else { line }, at, gate);
+                            if line == "snapshot" {
+                                result["audit"] = policy.control("audit", at, gate);
+                            }
+                            result
+                        };
                         if let Some(contract) = contract {
                             out["contract_sha256"] = contract.hash.clone().into();
                             out["version"] = 1.into();
                         }
-                        if line == "status" {
+                        if reporting {
+                            out["settings_current"] = current.into();
                             #[cfg(feature = "gateway-profile")]
                             {
                                 out["profile_ns"] = profile::snapshot();
@@ -358,10 +392,10 @@ fn serve(cfg: Config) -> io::Result<()> {
         })
         .and_then(|()| lab.accept(&listener));
     // Drain every started worker even on partial pool startup failure.
-    lab.policy
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .stopping = true;
+    {
+        let mut policy = lab.policy.lock().unwrap_or_else(|e| e.into_inner());
+        policy.shutdown(now());
+    }
     for cv in &lab.ready {
         cv.notify_one();
     }

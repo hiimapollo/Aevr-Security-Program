@@ -54,31 +54,7 @@ fn decode(data: &[u8]) -> io::Result<Contract> {
 }
 
 pub fn load() -> io::Result<Contract> {
-    use rustix::fs::{Mode, OFlags, open};
-    use std::os::fd::AsRawFd;
-    let pin = File::from(open(
-        "contract.json",
-        OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-        Mode::empty(),
-    )?);
-    let m = pin.metadata()?;
-    require(m.is_file() && m.nlink() == 1 && private(&m, 0o600) && m.len() <= 1024)?;
-    let mut buf = Vec::new();
-    File::open(format!("/proc/self/fd/{}", pin.as_raw_fd()))?
-        .take(1025)
-        .read_to_end(&mut buf)?;
-    let after = fs::symlink_metadata("contract.json")?;
-    require(
-        (m.dev(), m.ino(), m.ctime(), m.ctime_nsec(), m.len())
-            == (
-                after.dev(),
-                after.ino(),
-                after.ctime(),
-                after.ctime_nsec(),
-                buf.len() as u64,
-            ),
-    )?;
-    decode(&buf)
+    decode(&private_bytes("contract.json", 1024)?)
 }
 
 impl Contract {

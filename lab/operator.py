@@ -2,7 +2,6 @@
 import fcntl
 import json
 import os
-from pathlib import Path
 import re
 import resource
 import select
@@ -17,32 +16,89 @@ def require(ok):
         raise ValueError()
 
 
+def unique(pairs):
+    data = dict(pairs)
+    require(len(data) == len(pairs))
+    return data
+
+
+def count(n):
+    return type(n) is int and 0 <= n < 2**64
+
+
+def frame(stream, deadline):
+    buf = bytearray()
+    while not buf.endswith(b"\n"):
+        remaining = deadline - time.monotonic()
+        require(remaining > 0 and select.select([stream], [], [], remaining)[0])
+        part = os.read(stream.fileno(), 32769 - len(buf))
+        require(part and len(part) + len(buf) <= 32768)
+        buf.extend(part)
+    require(buf.count(b"\n") == 1)
+    obj = json.loads(buf.decode("ascii"), object_pairs_hook=unique)
+    require(type(obj) is dict)
+    return obj
+
+
 def command(child, text):
-    child.stdin.write(text.encode("ascii") + b"\n")
+    data = text.encode("ascii") + b"\n"
+    require(len(data) <= 97 and child.stdin.write(data) == len(data))
     child.stdin.flush()
-    require(select.select([child.stdout], [], [], 2)[0])
-    data = child.stdout.readline(32769)
-    require(len(data) <= 32768 and data.endswith(b"\n"))
-    return json.loads(data)
+    return frame(child.stdout, time.monotonic() + 2)
+
+
+def project(result):
+    require(result.returncode in (0, 2) and len(result.stdout) <= 8192)
+    obj = json.loads(result.stdout, object_pairs_hook=unique)
+    require(count(obj["v"]) and obj["v"] == 1 and obj["mode"] == "monitor-only")
+    require(obj["status"] == ("healthy" if result.returncode == 0 else "degraded"))
+    health = obj["coverage"]
+    require(health["integrity"] in ("off", "unavailable", "match", "changed"))
+    require(all(count(health[k]) for k in ("sources", "gaps", "snapshot_age_ms", "unacknowledged")))
+    require(health["sources"] <= 1 and type(health["readable"]) is bool
+            and type(health["stale"]) is bool)
+    require(not health["stale"] or result.returncode == 2)
+    return dict(at=int(time.time()), status=obj["status"], integrity=health["integrity"],
+                stale=health["stale"], sources=health["sources"], gaps=health["gaps"],
+                readable=health["readable"], age_ms=health["snapshot_age_ms"],
+                open=health["unacknowledged"])
+
+
+def read_core(stream, deadline):
+    data = bytearray()
+    while True:
+        remaining = deadline - time.monotonic()
+        require(remaining > 0 and select.select([stream], [], [], remaining)[0])
+        chunk = os.read(stream.fileno(), 8193 - len(data))
+        if not chunk:
+            return bytes(data)
+        data.extend(chunk)
+        require(len(data) <= 8192)
 
 
 def observe():
     try:
-        result = subprocess.run(["/aevr", "status", "--json"], capture_output=True, timeout=3, env={})
-        require(result.returncode in (0, 2))
-        obj = json.loads(result.stdout)
-        health = obj["coverage"]
-        return dict(at=int(time.time()), status=obj["status"], integrity=health["integrity"],
-                    stale=health["stale"], sources=health["sources"], gaps=health["gaps"],
-                    readable=health["readable"], age_ms=health["snapshot_age_ms"],
-                    open=health["unacknowledged"])
-    except (ValueError, KeyError, OSError, subprocess.TimeoutExpired):
+        deadline = time.monotonic() + 3
+        with subprocess.Popen(["/aevr", "status", "--json"], stdin=subprocess.DEVNULL,
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env={}) as child:
+            try:
+                raw = read_core(child.stdout, deadline)
+                code = child.wait(timeout=max(0, deadline - time.monotonic()))
+                return project(subprocess.CompletedProcess([], code, raw))
+            finally:
+                if child.poll() is None:
+                    child.kill()
+                    child.wait()
+    except (ValueError, KeyError, TypeError, RecursionError, OSError, subprocess.TimeoutExpired):
         return dict(at=int(time.time()), status="unavailable")
 
 
 def snapshot(child):
-    status = command(child, "status")
-    audit = command(child, "audit")
+    status = command(child, "snapshot")
+    audit = status.pop("audit")
+    require(count(audit["evicted"]) and type(audit["records"]) is list
+            and len(audit["records"]) <= 64 and count(status["ms"]))
+    require(all(count(r["ms"]) and r["ms"] <= status["ms"] for r in audit["records"]))
     return dict(version=1, at=int(time.time()), gateway=status, audit=audit, host=observe(),
                 caveat="Sequential snapshots. Gateway ms use boot time. No causal inference.",
                 next="Review coverage gaps and legitimate matches before considering a lease.")
@@ -52,16 +108,32 @@ def save(directory, report):
     # One export, never follow or silently replace another file.
     data = json.dumps(report, separators=(",", ":")).encode()
     require(len(data) <= 32768)
-    with open("receipt.pending", "xb") as f:
-        f.write(data)
+    try:
+        os.stat("receipt.pending", dir_fd=directory, follow_symlinks=False)
+    except FileNotFoundError:
+        pass
+    else:
+        raise ValueError()
+    # Never link a replaceable staging name. Require Linux anonymous tmpfile support.
+    fd = os.open(".", os.O_TMPFILE | os.O_WRONLY, 0o600, dir_fd=directory)
+    with os.fdopen(fd, "wb") as f:
+        require(f.write(data) == len(data))
         f.flush()
-        os.fsync(f.fileno())
-    os.link("receipt.pending", "receipt.json", follow_symlinks=False)
-    os.unlink("receipt.pending")
-    os.fsync(directory)
+        os.fsync(fd)
+        os.link(f"/proc/self/fd/{fd}", "receipt.json", dst_dir_fd=directory, follow_symlinks=True)
+        os.fsync(directory)
 
 
-def supervise(directory, writable):
+def locked(directory, fd):
+    current = os.stat("operator.lock", dir_fd=directory, follow_symlinks=False)
+    parent = os.fstat(directory)
+    require(parent.st_uid == os.getuid() and stat.S_IMODE(parent.st_mode) == 0o700)
+    require(os.path.samestat(current, os.fstat(fd)) and current.st_nlink == 1
+            and stat.S_IMODE(current.st_mode) == 0o600 and current.st_uid == os.getuid()
+            and current.st_size == 0)
+
+
+def supervise(directory, fd, writable):
     child = subprocess.Popen(["/gateway", "run-lab"], env={}, stdin=subprocess.PIPE,
                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     try:
@@ -70,12 +142,14 @@ def supervise(directory, writable):
             if not line or line == b"quit\n":
                 return
             require(line.endswith(b"\n") and len(line) <= 97)
+            locked(directory, fd)
             text = line[:-1].decode("ascii")
             if text == "status":
                 result = command(child, text)
             elif text in ("timeline", "export"):
                 result = snapshot(child)
                 if text == "export":
+                    locked(directory, fd)
                     save(directory, result)
             elif writable and (text in ("preview api", "revoke") or
                                re.fullmatch(r"approve [a-f0-9]{64} ([1-9]|[12][0-9]|30)", text)):
@@ -84,12 +158,16 @@ def supervise(directory, writable):
                 result = {"result": "denied"}
             print(json.dumps(result), flush=True)
     finally:
-        child.stdin.close()
         try:
-            child.wait(timeout=6)
+            child.stdin.close()
+        except BrokenPipeError:
+            pass
+        try:
+            require(child.wait(timeout=6) == 0)
         except subprocess.TimeoutExpired:
             child.kill()
             child.wait()
+            raise
 
 
 def main():
@@ -120,7 +198,8 @@ def main():
     require(stat.S_ISREG(m.st_mode) and m.st_uid == os.getuid() and m.st_nlink == 1
             and m.st_size == 0 and stat.S_IMODE(m.st_mode) == 0o600)
     fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    supervise(directory, len(sys.argv) == 2)
+    locked(directory, fd)
+    supervise(directory, fd, len(sys.argv) == 2)
 
 
 if __name__ == "__main__":
