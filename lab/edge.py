@@ -1,0 +1,81 @@
+"""Offline TLS 1.3 lab adapter. No listener, resolver or configurable destination."""
+import hashlib
+import os
+from pathlib import Path
+import socket
+import ssl
+import time
+
+
+def pin(der):
+    return hashlib.sha256(der).digest()
+
+
+def context(server, identity, trust):
+    if (os.getuid() != 1000 or Path.cwd() != Path("/tmp/work")
+            or identity not in (("old","new","expired") if server else ("first","second","other"))
+            or not 1 <= len(trust) <= 8192):
+        raise PermissionError
+    role = ssl.PROTOCOL_TLS_SERVER if server else ssl.PROTOCOL_TLS_CLIENT
+    ctx = ssl.SSLContext(role)
+    ctx.minimum_version = ctx.maximum_version = ssl.TLSVersion.TLSv1_3
+    ctx.verify_mode = ssl.CERT_REQUIRED
+    ctx.load_cert_chain(identity + ".pem", identity + ".key")
+    ctx.load_verify_locations(cadata=trust)
+    if server:
+        ctx.num_tickets = 0
+    else:
+        ctx.hostname_checks_common_name = False
+    return ctx
+
+
+def exchange(stream, expected, revoked, operation=b"A", hostname="gateway.test"):
+    """One fixed operation per authenticated connection."""
+    if pin(stream.getpeercert(True)) != expected or expected in revoked:
+        raise PermissionError("server identity refused")
+    if stream.server_hostname != hostname or hostname != "gateway.test":
+        raise PermissionError("wrong service")
+    stream.sendall(operation)
+    answer = bytearray()
+    end = time.monotonic() + 1
+    while len(answer) < 3:
+        stream.settimeout(max(0, end-time.monotonic()))
+        block = stream.recv(3-len(answer))
+        if not block:
+            raise EOFError
+        answer.extend(block)
+    return int(answer)
+
+
+def admitted(stream, clients, revoked):
+    """The private fixture maps an approved leaf to a subject, never a supplied header."""
+    if os.getuid() != 1000 or Path.cwd() != Path("/tmp/work"):
+        raise PermissionError
+    identity = pin(stream.getpeercert(True))
+    subject = clients.get(identity)
+    if identity in revoked or type(subject) is not int or not 1 <= subject <= 16:
+        raise PermissionError("client identity refused")
+    if stream.recv(1) != b"A":
+        raise ValueError("unknown operation")
+    body = b'{"item":1,"units":1,"priority":false}'
+    msg = (f"POST /api HTTP/1.1\r\nHost: gateway.test\r\nX-Lab-Subject: {subject}\r\n"
+           f"X-Forwarded-For: 192.0.2.9\r\nContent-Type: application/json\r\n"
+           f"Content-Length: {len(body)}\r\n\r\n").encode("ascii") + body
+    with socket.socket(socket.AF_UNIX) as front:
+        front.settimeout(1)
+        front.connect("gateway.sock")
+        front.sendall(msg)
+        front.shutdown(socket.SHUT_WR)
+        data = bytearray()
+        end = time.monotonic()+1
+        while len(data) < 1024:
+            front.settimeout(max(0, end-time.monotonic()))
+            part = front.recv(1024-len(data))
+            if not part:
+                break
+            data.extend(part)
+        code = bytes(data[9:12])
+        if len(data) == 1024 or not data.startswith(b"HTTP/1.1 ") or code not in (
+                b"200", b"429", b"503", b"502", b"504"):
+            raise ValueError("invalid gateway reply")
+        stream.sendall(code)

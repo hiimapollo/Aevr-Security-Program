@@ -24,6 +24,7 @@ use std::{
 };
 
 const ORIGIN: &str = "origin.sock";
+const PRIVATE: &str = "/edge/origin.sock";
 const WORKERS: usize = 4;
 const INPUT_BUDGET: Duration = Duration::from_millis(400);
 const FRONT: &str = "gateway.sock";
@@ -55,6 +56,8 @@ struct Config {
     lab_enforcement: bool,
     #[serde(default)]
     api_profile: bool,
+    #[serde(default)]
+    edge_budgets: bool,
     #[serde(skip)]
     contract: Option<api::Contract>,
 }
@@ -107,7 +110,18 @@ fn config() -> io::Result<Config> {
         )?;
     }
     let mut c: Config = toml::from_str(&input).map_err(|_| io::ErrorKind::InvalidData)?;
-    require(c.version == 1 && c.origin == ORIGIN && c.allow.len() <= 16)?;
+    require(c.version == 1 && c.allow.len() <= 16)?;
+    if c.origin == PRIVATE {
+        require(
+            c.edge_budgets
+                && geteuid().as_raw() == 1001
+                && fs::read_to_string("/proc/cmdline")?
+                    .split_whitespace()
+                    .any(|v| v == "AevrEdgeLab=1"),
+        )?;
+    } else {
+        require(c.origin == ORIGIN)?;
+    }
     require(
         c.trusted_proxy_uid
             .is_none_or(|uid| uid == geteuid().as_raw()),
@@ -147,8 +161,24 @@ fn socket_id(name: &str) -> io::Result<(u64, u64)> {
     require(m.file_type().is_socket() && m.nlink() == 1 && private(&m, 0o600))?;
     Ok((m.dev(), m.ino()))
 }
-fn origin() -> io::Result<(u64, u64)> {
-    socket_id(ORIGIN)
+fn origin(path: &str) -> io::Result<(u64, u64)> {
+    if path == ORIGIN {
+        return socket_id(ORIGIN);
+    }
+    require(path == PRIVATE)?;
+    let dir = fs::symlink_metadata("/edge")?;
+    require(
+        dir.is_dir() && dir.uid() == 1002 && dir.gid() == 1004 && dir.mode() & 0o7777 == 0o710,
+    )?;
+    let m = fs::symlink_metadata(PRIVATE)?;
+    require(
+        m.file_type().is_socket()
+            && m.uid() == 1002
+            && m.gid() == 1004
+            && m.nlink() == 1
+            && m.mode() & 0o7777 == 0o660,
+    )?;
+    Ok((m.dev(), m.ino()))
 }
 
 struct Job {
@@ -175,6 +205,8 @@ impl Lab {
     fn matches_disk(&self) -> bool {
         config().is_ok_and(|c| {
             c.enabled == self.cfg.enabled
+                && c.origin == self.cfg.origin
+                && c.edge_budgets == self.cfg.edge_budgets
                 && c.lab_enforcement == self.cfg.lab_enforcement
                 && c.allow == self.cfg.allow
                 && c.trusted_proxy_uid == self.cfg.trusted_proxy_uid
@@ -184,7 +216,8 @@ impl Lab {
     }
 
     fn complete(&self, j: Job, route: &'static str, d: Decision, code: u16, body: &[u8]) {
-        let written = profile::REPLY.measure(|| http::reply(&j.s, code, body, &j.id));
+        let written =
+            profile::REPLY.measure(|| http::reply(&j.s, code, body, &j.id, self.cfg.edge_budgets));
         // Only the local half-close runs under the lock. Never hold it for
         // socket reads, writes or upstream work. A client observing EOF can
         // issue a control request without racing an unfinished audit update.
@@ -247,7 +280,8 @@ impl Lab {
         let mut buf = [0; 8193];
         let (code, body) = match d.reject {
             Some(code) => (code, &[][..]),
-            None => http::forward(&r, self.origin, &mut buf).unwrap_or_else(|code| (code, &[])),
+            None => http::forward(&r, &self.cfg.origin, self.origin, &mut buf)
+                .unwrap_or_else(|code| (code, &[])),
         };
         self.complete(j, r.route, d, code, body);
     }
@@ -292,7 +326,7 @@ impl Lab {
                         // Local disk I/O stays outside the admission lock.
                         let current =
                             (!reporting && !line.starts_with("lease ")) || self.matches_disk();
-                        let origin_ok = origin().is_ok_and(|v| v == self.origin);
+                        let origin_ok = origin(&self.cfg.origin).is_ok_and(|v| v == self.origin);
                         let gate = self.cfg.lab_enforcement && origin_ok && current;
                         let mut out = {
                             let mut policy = self.policy.lock().unwrap();
@@ -309,6 +343,7 @@ impl Lab {
                             out["version"] = 1.into();
                         }
                         if reporting {
+                            out["isolated_origin"] = (self.cfg.origin == PRIVATE).into();
                             out["settings_current"] = current.into();
                             #[cfg(feature = "gateway-profile")]
                             {
@@ -367,11 +402,11 @@ fn serve(cfg: Config) -> io::Result<()> {
     // The private supervisor stream cannot be an HTTP client socket.
     require(fs::metadata("/proc/self/fd/1")?.file_type().is_fifo())?;
     // Keep both inode numbers allocated, including across unlink/rebind.
-    let pinned = pin(ORIGIN)?;
+    let pinned = pin(&cfg.origin)?;
     let lab = Lab {
+        origin: origin(&cfg.origin)?,
+        policy: Mutex::new(Policy::new(cfg.edge_budgets)),
         cfg,
-        origin: origin()?,
-        policy: Mutex::new(Policy::default()),
         ready: std::array::from_fn(|_| Condvar::new()),
     };
     require(inode(&pinned)? == lab.origin)?;

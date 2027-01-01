@@ -41,8 +41,91 @@ impl From<Value> for Event {
     }
 }
 
+#[derive(Default, serde::Serialize)]
+struct RouteStats {
+    attempted: u64,
+    rejected: u64,
+    succeeded: u64,
+    client_limit: u64,
+    route_limit: u64,
+    shared_limit: u64,
+    bypass: u64,
+}
+
+struct Reserve {
+    credit: u64,
+    last: u64,
+    burst: u64,
+    rate: u64,
+}
+impl Reserve {
+    fn new(burst: u64, rate: u64) -> Self {
+        Self {
+            credit: burst * 1000,
+            last: 0,
+            burst: burst * 1000,
+            rate,
+        }
+    }
+    fn refill(&mut self, now: u64) {
+        self.credit =
+            (self.credit + now.saturating_sub(self.last).min(10000) * self.rate).min(self.burst);
+        self.last = now;
+    }
+}
+
+struct Edge {
+    routes: [Reserve; 2],
+    shared: Reserve,
+    stats: [RouteStats; 3],
+}
+
+fn slot(route: &str) -> usize {
+    match route {
+        "login" => 0,
+        "api" => 1,
+        _ => 2,
+    }
+}
+
+impl Edge {
+    // Debit both or neither. A saturated client cannot drain the shared pool.
+    fn check(&mut self, r: &http::Request, now: u64, reason: &'static str) -> &'static str {
+        let i = slot(r.route);
+        let stats = &mut self.stats[i];
+        match reason {
+            "excluded" => {
+                stats.bypass += 1;
+                return reason;
+            }
+            "would_limit" => {
+                stats.client_limit += 1;
+                return reason;
+            }
+            "within_budget" if i < 2 => {}
+            _ => return reason,
+        }
+        let cost = if r.assessment.costly { 4000 } else { 1000 };
+        let route = &mut self.routes[i];
+        route.refill(now);
+        self.shared.refill(now);
+        if route.credit < cost {
+            stats.route_limit += 1;
+            "route_budget"
+        } else if self.shared.credit < cost {
+            stats.shared_limit += 1;
+            "shared_budget"
+        } else {
+            route.credit -= cost;
+            self.shared.credit -= cost;
+            reason
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Policy {
+    edge: Option<Edge>,
     pending: VecDeque<Job>,
     pub waiting: [bool; WORKERS],
     pub stopping: bool,
@@ -79,6 +162,17 @@ pub struct Decision {
 }
 
 impl Policy {
+    pub fn new(edge: bool) -> Self {
+        Self {
+            edge: edge.then(|| Edge {
+                routes: [Reserve::new(10, 4), Reserve::new(14, 5)],
+                shared: Reserve::new(16, 6),
+                stats: Default::default(),
+            }),
+            ..Self::default()
+        }
+    }
+
     fn log(&mut self, item: impl Into<Event>) {
         if self.events.len() == 64 {
             self.events.pop_front();
@@ -192,7 +286,7 @@ impl Policy {
     }
 
     fn status(&self, now: u64, enabled: bool) -> Value {
-        json!({"ms":now,"mode":if self.lease.is_some(){"lease"}else{"shadow"},
+        let mut out = json!({"ms":now,"mode":if self.lease.is_some(){"lease"}else{"shadow"},
           "lease_gate_enabled":enabled,"last_origin_success_ms":self.last_origin_success,"lease":self.lease.as_ref().map(|l|l.route),
           "remaining_ms":self.lease.as_ref().map(|l|l.end-now),
           "preview":self.preview.as_ref().map(|p|p.route),"affected":self.preview.as_ref().map(|p|p.affected),
@@ -204,7 +298,11 @@ impl Policy {
           "queued":self.pending.len(),"outstanding":self.pending.len()+self.active as usize,
           "active":self.active,"peak":self.peak,"keys":self.buckets.each_ref().map(HashMap::len),
           "circuit":if self.open_until>now{"open"}else if self.open_until>0{"probe"}else{"closed"},
-          "audit_evicted":self.evicted})
+          "audit_evicted":self.evicted});
+        if let Some(edge) = &self.edge {
+            out["edge"] = json!({"login":edge.stats[0],"api":edge.stats[1],"admin":edge.stats[2]});
+        }
+        out
     }
 
     fn take(&mut self, r: &http::Request, now: u64, allow: &[IpAddr]) -> &'static str {
@@ -254,13 +352,25 @@ impl Policy {
     pub fn decide(&mut self, r: &http::Request, now: u64, allow: &[IpAddr]) -> Decision {
         self.expire(now);
         let mut reason = self.take(r, now, allow);
+        if let Some(edge) = &mut self.edge {
+            reason = edge.check(r, now, reason);
+            if matches!(reason, "route_budget" | "shared_budget") {
+                self.limited += 1;
+                if let Some(p) = &mut self.preview
+                    && p.route == r.route
+                {
+                    p.affected += 1;
+                }
+            }
+        }
+        let limited = matches!(reason, "route_budget" | "shared_budget" | "would_limit");
         let enforce = self.lease.as_ref().is_some_and(|l| l.route == r.route);
         self.expensive += u64::from(r.assessment.costly);
         if let Some(finding) = r.assessment.finding {
             self.matches += 1;
             if let Some(p) = &mut self.preview
                 && p.route == r.route
-                && reason != "would_limit"
+                && !limited
             {
                 p.affected += 1
             }
@@ -275,6 +385,9 @@ impl Policy {
             } else {
                 422
             })
+        } else if enforce && matches!(reason, "route_budget" | "shared_budget") {
+            self.blocked += 1;
+            Some(503)
         } else if enforce && reason == "would_limit" {
             self.blocked += 1;
             reason = "rate_limit";
@@ -329,6 +442,17 @@ impl Policy {
         if !delivered {
             self.delivery_errors += 1;
         }
+        if let Some(edge) = &mut self.edge
+            && route != "none"
+        {
+            let m = &mut edge.stats[slot(route)];
+            if d.reject.is_none() {
+                m.attempted += 1;
+                m.succeeded += u64::from(code == 200);
+            } else {
+                m.rejected += 1;
+            }
+        }
         if d.reject.is_none() {
             let failed = code >= 500;
             if failed {
@@ -372,6 +496,54 @@ mod tests {
             assessment: Default::default(),
             wire: Vec::new(),
         }
+    }
+    #[test]
+    fn route_denial_preserves_shared_capacity() {
+        let mut p = Policy::new(true);
+        let edge = p.edge.as_mut().unwrap();
+        for _ in 0..10 {
+            assert_eq!(edge.check(&login(), 0, "within_budget"), "within_budget");
+        }
+        assert_eq!(edge.check(&login(), 249, "within_budget"), "route_budget");
+        assert_eq!(edge.shared.credit, 7494);
+        assert_eq!(edge.check(&login(), 250, "within_budget"), "within_budget");
+    }
+    #[test]
+    fn shared_denial_does_not_charge_other_route() {
+        let mut p = Policy::new(true);
+        let edge = p.edge.as_mut().unwrap();
+        edge.shared.credit = 0;
+        let mut r = login();
+        r.route = "api";
+        r.assessment.costly = true;
+        assert_eq!(edge.check(&r, 666, "within_budget"), "shared_budget");
+        assert_eq!(edge.routes[1].credit, 14000);
+        assert_eq!(edge.check(&r, 667, "within_budget"), "within_budget");
+        assert_eq!(edge.routes[1].credit, 10000);
+    }
+    #[test]
+    fn exhausted_client_cannot_deplete_aggregate() {
+        let mut p = Policy::new(true);
+        for _ in 0..9 {
+            p.decide(&login(), 0, &[]);
+        }
+        let e = p.edge.unwrap();
+        assert_eq!((e.routes[0].credit, e.shared.credit), (6000, 12000));
+        assert_eq!(e.stats[0].client_limit, 5);
+    }
+    #[test]
+    fn shared_budget_is_not_a_cross_route_grant() {
+        let mut p = Policy::new(true);
+        p.control("preview login", 0, true);
+        for _ in 0..5 {
+            p.decide(&login(), 0, &[]);
+        }
+        assert_eq!(p.control("lease login 1", 0, true)["result"], "leased");
+        p.edge.as_mut().unwrap().shared.credit = 0;
+        let mut api = login();
+        api.route = "api";
+        let d = p.decide(&api, 1, &[]);
+        assert_eq!((d.reason, d.reject), ("shared_budget", None));
     }
     #[test]
     fn preview_deadline_is_exclusive() {

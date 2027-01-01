@@ -1,0 +1,81 @@
+#!/bin/busybox sh
+[ "$$" = 1 ] || exit 1
+export PATH=/bin
+/bin/busybox --install -s /bin
+mount -t proc proc /proc
+grep -qw AevrEdgeLab=1 /proc/cmdline || exit 1
+mount -t devtmpfs devtmpfs /dev
+exec >/dev/console 2>&1
+set -eu
+trap 'echo EDGE_FAIL; poweroff -f' EXIT
+umask 077
+mkdir /edge
+chown 1002:1004 /edge
+chmod 710 /edge
+cd /state
+chmod 700 .
+printf 'version=1\norigin="/edge/origin.sock"\nenabled=true\nedge_budgets=true\nlab_enforcement=true\n' > gateway.toml
+chown -R 1001:1004 /state
+mkfifo /control /output
+cat /output >/report &
+# Hold the gateway at the FIFO open until the independent origin is ready.
+setpriv --reuid=1001 --regid=1004 --clear-groups --no-new-privs gateway run-lab </control >/output &
+pid=$!
+echo "$pid" >/gateway.pid
+chmod 444 /gateway.pid
+setpriv --reuid=1002 --regid=1004 --clear-groups --no-new-privs edge_origin >/observed &
+origin=$!
+sleep 0.4
+test -S /edge/origin.sock
+exec 3>/control
+sleep 0.4
+test -S gateway.sock
+printf 'GET /login HTTP/1.1\r\nHost: gateway.test\r\n\r\n' >/request
+probe(){
+    sleep 0.03
+    setpriv --reuid="$1" --regid="$2" --clear-groups --no-new-privs socat -t 1 - UNIX-CONNECT:"$3" </request >/reply 2>/dev/null
+}
+if probe 1003 1003 /edge/origin.sock; then exit 1; fi
+test ! -s /reply
+echo E01-private-directory-denial
+probe 1003 1004 /edge/origin.sock || :
+test ! -s /reply
+test "$(grep -c DENIED /observed)" = 1
+echo E02-shared-group-denied
+probe 1001 1004 /edge/origin.sock || :
+test ! -s /reply
+test "$(grep -c DENIED /observed)" = 2
+echo E03-wrong-process-denied
+if probe 1003 1004 /state/gateway.sock; then exit 1; fi
+echo E04-foreign-front-denied
+echo 'preview login' >&3
+sleep 0.1
+for i in 1 2 3 4 5; do
+    probe 1001 1004 /state/gateway.sock
+    grep -q '^HTTP/1.1 200 ' /reply
+done
+test "$(grep -c ADMITTED /observed)" = 5
+echo E05-only-gateway-admitted
+echo 'lease login 5' >&3
+sleep 0.1
+probe 1001 1004 /state/gateway.sock
+grep -q '^HTTP/1.1 429 ' /reply
+test "$(grep -c ADMITTED /observed)" = 5
+echo E06-rejection-never-reaches-origin
+echo revoke >&3
+sleep 0.1
+probe 1001 1004 /state/gateway.sock
+grep -q '^HTTP/1.1 200 ' /reply
+test "$(grep -c ADMITTED /observed)" = 6
+echo E07-revocation-restores-forwarding
+echo status >&3
+echo stop >&3
+wait "$pid"
+grep -q '"isolated_origin":true' /report
+grep -q '"origin_attempts":6' /report
+test ! -e gateway.sock
+kill "$origin"
+wait "$origin" || :
+trap - EXIT
+echo EDGE_OK
+poweroff -f

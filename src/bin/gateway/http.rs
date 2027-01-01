@@ -265,22 +265,31 @@ fn response(data: &[u8]) -> Option<(u16, &[u8])> {
 
 pub fn forward<'a>(
     req: &Request,
+    path: &str,
     identity: (u64, u64),
     buf: &'a mut Buffer,
 ) -> Result<(u16, &'a [u8]), u16> {
     use rustix::net::{self, AddressFamily, SocketAddrUnix, SocketFlags, SocketType};
     let end = Instant::now() + Duration::from_millis(350);
     let connect = || -> io::Result<UnixStream> {
-        require(origin()? == identity)?;
+        require(origin(path)? == identity)?;
         let fd = net::socket_with(
             AddressFamily::UNIX,
             SocketType::STREAM,
             SocketFlags::CLOEXEC | SocketFlags::NONBLOCK,
             None,
         )?;
-        net::connect(&fd, &SocketAddrUnix::new(ORIGIN)?)?;
+        net::connect(&fd, &SocketAddrUnix::new(path)?)?;
         let s = UnixStream::from(fd);
-        require(net::sockopt::socket_peercred(&s)?.uid == geteuid() && origin()? == identity)?;
+        let expected = if path == PRIVATE {
+            1002
+        } else {
+            geteuid().as_raw()
+        };
+        require(
+            net::sockopt::socket_peercred(&s)?.uid.as_raw() == expected
+                && origin(path)? == identity,
+        )?;
         Ok(s)
     };
     let s = profile::CONNECT.measure(connect).map_err(|_| 502u16)?;
@@ -299,7 +308,7 @@ pub fn forward<'a>(
     profile::VALIDATE.measure(|| response(data)).ok_or(502u16)
 }
 
-pub fn reply(s: &UnixStream, code: u16, body: &[u8], id: &str) -> bool {
+pub fn reply(s: &UnixStream, code: u16, body: &[u8], id: &str, edge: bool) -> bool {
     let reason = match code {
         200 => "OK",
         400 => "Bad Request",
@@ -316,7 +325,7 @@ pub fn reply(s: &UnixStream, code: u16, body: &[u8], id: &str) -> bool {
         504 => "Gateway Timeout",
         _ => return false,
     };
-    let retry = if code == 429 {
+    let retry = if code == 429 || (edge && code == 503) {
         "Retry-After: 1\r\n"
     } else {
         ""
