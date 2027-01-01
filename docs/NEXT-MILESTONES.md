@@ -23,7 +23,9 @@ See [M5 implementation and outstanding gates](M5-EVIDENCE.md). Qualify the scann
 
 For each candidate file format, require clean controls and harmless standard test fixtures offline, bounded parsing, accurate unsupported and incomplete outcomes, and zero sample egress or automatic deletion. Test signed definition freshness, invalid signatures and rollback refusal. No clean verdict after truncated or skipped work. Add read-only inventory, SBOM correlation, vendor backport and configuration drift fixtures. Require an unknown result for ambiguous package mappings. No actual malware or automatic remediation.
 
-## M6 · Operator experience
+## M6 · API defense and operator experience
+
+The owner authorized isolated M6 development while the M5 hold remains. The [local CLI and contract engine](API-LAB.md) are internal prototypes. [M6 measurements](M6-EVIDENCE.md) do not authorize deployment. Require independent replay, resolution of the original performance gate and approval before promotion. Workspace simulations do not close the package lifecycle gates below.
 
 Build an optional local native or authenticated local web dashboard. Show actual source freshness, redacted incidents, evidence limits, policy previews and recovery guidance. Target zero dashboard processes when disabled, ≤128 MiB idle backend PSS and ≤32 MiB rotating diagnostics. Exercise every action as each role and unauthenticated. Require zero unauthorized reads or writes, accessible keyboard navigation, screen-reader names, 200% zoom and non-color status cues. Validate origin, session and injection defenses for web delivery.
 

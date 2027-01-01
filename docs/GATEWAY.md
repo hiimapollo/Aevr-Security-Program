@@ -1,4 +1,6 @@
-# Independent Security Gateway · M4.1 lab guide
+# Independent Security Gateway · baseline lab guide
+
+For the opt-in M6 contract, different API method and media restrictions, weighted charging and hash-bound approval, follow the [API lab guide](API-LAB.md). This page documents the default profile.
 
 The goal is a free, self-hostable application security gateway. This branch demonstrates local origin protection without Cloudflare, another edge account, DNS or an Internet connection. Software licensing remains pending. Running a service still consumes computing resources and network capacity. This lab has no public endpoint, TLS terminator, cache, cross-site protection or volumetric mitigation. [Qualification results](M4-1-EVIDENCE.md) and [future edge work](EDGE-PLAN.md) are separate.
 

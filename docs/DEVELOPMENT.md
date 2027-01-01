@@ -1,4 +1,6 @@
-# M5 developer preview
+# M6 developer preview
+
+See the [API lab](API-LAB.md) and [M6 evidence](M6-EVIDENCE.md) for new entry points.
 
 Start with the [M5 evidence and reproduction guide](M5-EVIDENCE.md). Host checks use a separate one-shot companion.
 
