@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import socket
 import ssl
+import struct
 import time
 
 
@@ -12,8 +13,9 @@ def pin(der):
 
 
 def context(server, identity, trust):
-    if (os.getuid() != 1000 or Path.cwd() != Path("/tmp/work")
-            or identity not in (("old","new","expired") if server else ("first","second","other"))
+    client_lab = not server and os.getuid() == 1003 and Path.cwd() == Path("/client")
+    if (not (client_lab or (os.getuid() == 1000 and Path.cwd() == Path("/tmp/work")))
+            or identity not in (("old","new","expired") if server else ("first","second","other","past"))
             or not 1 <= len(trust) <= 8192):
         raise PermissionError
     role = ssl.PROTOCOL_TLS_SERVER if server else ssl.PROTOCOL_TLS_CLIENT
@@ -47,7 +49,7 @@ def exchange(stream, expected, revoked, operation=b"A", hostname="gateway.test")
     return int(answer)
 
 
-def admitted(stream, clients, revoked):
+def admitted(stream, clients, revoked, *, gateway_pid=None):
     """The private fixture maps an approved leaf to a subject, never a supplied header."""
     if os.getuid() != 1000 or Path.cwd() != Path("/tmp/work"):
         raise PermissionError
@@ -63,7 +65,13 @@ def admitted(stream, clients, revoked):
            f"Content-Length: {len(body)}\r\n\r\n").encode("ascii") + body
     with socket.socket(socket.AF_UNIX) as front:
         front.settimeout(1)
-        front.connect("gateway.sock")
+        if gateway_pid is None:
+            front.connect("gateway.sock")
+        else:
+            front.connect("/bridge/gateway.sock")
+            peer = struct.unpack("3i", front.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+            if gateway_pid <= 1 or peer != (gateway_pid, 1001, 1004):
+                raise PermissionError("wrong gateway")
         front.sendall(msg)
         front.shutdown(socket.SHUT_WR)
         data = bytearray()

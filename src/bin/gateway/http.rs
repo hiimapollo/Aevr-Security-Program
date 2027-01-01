@@ -263,14 +263,11 @@ fn response(data: &[u8]) -> Option<(u16, &[u8])> {
     }
 }
 
-pub fn forward<'a>(
-    req: &Request,
-    path: &str,
-    identity: (u64, u64),
-    buf: &'a mut Buffer,
-) -> Result<(u16, &'a [u8]), u16> {
-    use rustix::net::{self, AddressFamily, SocketAddrUnix, SocketFlags, SocketType};
+pub fn forward<'a>(req: &Request, lab: &Lab, buf: &'a mut Buffer) -> Result<(u16, &'a [u8]), u16> {
+    use rustix::net::{self, AddressFamily, SocketFlags, SocketType};
     let end = Instant::now() + Duration::from_millis(350);
+    let path = lab.cfg.origin.as_str();
+    let identity = lab.origin;
     let connect = || -> io::Result<UnixStream> {
         require(origin(path)? == identity)?;
         let fd = net::socket_with(
@@ -279,12 +276,12 @@ pub fn forward<'a>(
             SocketFlags::CLOEXEC | SocketFlags::NONBLOCK,
             None,
         )?;
-        net::connect(&fd, &SocketAddrUnix::new(path)?)?;
+        net::connect(&fd, &lab.address)?;
         let s = UnixStream::from(fd);
         let expected = if path == PRIVATE {
             1002
         } else {
-            geteuid().as_raw()
+            lab.gateway_uid
         };
         require(
             net::sockopt::socket_peercred(&s)?.uid.as_raw() == expected
@@ -330,15 +327,83 @@ pub fn reply(s: &UnixStream, code: u16, body: &[u8], id: &str, edge: bool) -> bo
     } else {
         ""
     };
-    let mut data = Vec::with_capacity(320 + body.len());
-    write!(&mut data,"HTTP/1.1 {code} {reason}\r\nConnection: close\r\nContent-Type: application/octet-stream\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Request-ID: {id}\r\n{retry}Content-Length: {}\r\n\r\n",body.len()).expect("writing to Vec");
-    data.extend_from_slice(body);
-    write(s, &data, Instant::now() + Duration::from_millis(100)).is_ok()
+    // The bounded header lives on the stack. The validated body stays in the
+    // worker's origin buffer until both slices are sent or the deadline expires.
+    let mut header = [0u8; 320];
+    let mut out = io::Cursor::new(&mut header[..]);
+    if write!(&mut out,"HTTP/1.1 {code} {reason}\r\nConnection: close\r\nContent-Type: application/octet-stream\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Request-ID: {id}\r\n{retry}Content-Length: {}\r\n\r\n",body.len()).is_err(){
+        return false;
+    }
+    let used = out.position() as usize;
+    send_parts(
+        s,
+        &header[..used],
+        body,
+        Instant::now() + Duration::from_millis(100),
+    )
+    .is_ok()
+}
+
+fn send_parts(s: &UnixStream, header: &[u8], body: &[u8], end: Instant) -> io::Result<()> {
+    use rustix::net::{SendAncillaryBuffer, SendFlags, sendmsg};
+    let mut slices = [io::IoSlice::new(header), io::IoSlice::new(body)];
+    let mut parts = &mut slices[..if body.is_empty() { 1 } else { 2 }];
+    while !parts.is_empty() {
+        remaining(end)?;
+        match sendmsg(
+            s,
+            parts,
+            &mut SendAncillaryBuffer::default(),
+            SendFlags::NOSIGNAL | SendFlags::DONTWAIT,
+        ) {
+            Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
+            Ok(n) => io::IoSlice::advance_slices(&mut parts, n),
+            Err(rustix::io::Errno::AGAIN) => wait(s, PollFlags::OUT, end)?,
+            Err(e) => return Err(e.into()),
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn segmented_reply_survives_short_writes() {
+        let (s, mut peer) = UnixStream::pair().unwrap();
+        rustix::net::sockopt::set_socket_send_buffer_size(&s, 1024).unwrap();
+        let reader = std::thread::spawn(move || {
+            peer.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+            let mut out = Vec::new();
+            peer.read_to_end(&mut out).unwrap();
+            out
+        });
+        let data = [7u8; 32768];
+        send_parts(&s, b"test", &data, Instant::now() + Duration::from_secs(1)).unwrap();
+        s.shutdown(Shutdown::Write).unwrap();
+        let out = reader.join().unwrap();
+        assert_eq!(&out[..4], b"test");
+        assert_eq!(&out[4..], &data);
+    }
+    #[test]
+    fn expired_segmented_reply_writes_nothing() {
+        let (s, mut peer) = UnixStream::pair().unwrap();
+        assert_eq!(
+            send_parts(&s, b"test", b"", Instant::now())
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::TimedOut
+        );
+        s.shutdown(Shutdown::Write).unwrap();
+        assert_eq!(peer.read(&mut [0]).unwrap(), 0);
+    }
+    #[test]
+    fn header_overflow_never_sends_a_prefix() {
+        let (s, mut peer) = UnixStream::pair().unwrap();
+        assert!(!reply(&s, 200, b"ok", &"x".repeat(400), false));
+        s.shutdown(Shutdown::Write).unwrap();
+        assert_eq!(peer.read(&mut [0]).unwrap(), 0);
+    }
     #[test]
     fn no_partial_post_is_forwardable() {
         let bytes = b"POST /api HTTP/1.1\r\nHost: gateway.test\r\nContent-Length: 4\r\n\r\ntext";

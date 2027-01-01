@@ -6,6 +6,18 @@ fn main() {
         Some("current") => {
             std::hint::black_box(std::thread::current());
         }
+        Some("repeat") => {
+            for _ in 0..4096 {
+                std::hint::black_box(std::thread::current());
+            }
+        }
+        Some("joined") => {
+            std::thread::spawn(|| {
+                std::hint::black_box(std::thread::current());
+            })
+            .join()
+            .unwrap();
+        }
         _ => std::process::exit(2),
     }
 }

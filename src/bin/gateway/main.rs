@@ -25,6 +25,7 @@ use std::{
 
 const ORIGIN: &str = "origin.sock";
 const PRIVATE: &str = "/edge/origin.sock";
+const BRIDGE: &str = "/bridge/gateway.sock";
 const WORKERS: usize = 4;
 const INPUT_BUDGET: Duration = Duration::from_millis(400);
 const FRONT: &str = "gateway.sock";
@@ -58,6 +59,8 @@ struct Config {
     api_profile: bool,
     #[serde(default)]
     edge_budgets: bool,
+    #[serde(skip)]
+    adapter_pid: Option<i32>,
     #[serde(skip)]
     contract: Option<api::Contract>,
 }
@@ -112,20 +115,42 @@ fn config() -> io::Result<Config> {
     let mut c: Config = toml::from_str(&input).map_err(|_| io::ErrorKind::InvalidData)?;
     require(c.version == 1 && c.allow.len() <= 16)?;
     if c.origin == PRIVATE {
+        let boot = fs::read_to_string("/proc/cmdline")?;
+        // A missing proxy declaration must never silently select same-UID access.
+        require(
+            boot.split_whitespace().any(|v| v == "AevrBridge=1")
+                == (c.trusted_proxy_uid == Some(1000)),
+        )?;
         require(
             c.edge_budgets
                 && geteuid().as_raw() == 1001
-                && fs::read_to_string("/proc/cmdline")?
-                    .split_whitespace()
-                    .any(|v| v == "AevrEdgeLab=1"),
+                && boot.split_whitespace().any(|v| v == "AevrEdgeLab=1"),
         )?;
     } else {
         require(c.origin == ORIGIN)?;
     }
-    require(
-        c.trusted_proxy_uid
-            .is_none_or(|uid| uid == geteuid().as_raw()),
-    )?;
+    if c.origin == PRIVATE && c.trusted_proxy_uid == Some(1000) {
+        require(c.api_profile && c.allow.is_empty())?;
+        let m = fs::symlink_metadata("/adapter.pid")?;
+        require(
+            m.is_file()
+                && m.nlink() == 1
+                && m.uid() == 0
+                && m.mode() & 0o7777 == 0o444
+                && m.len() <= 12,
+        )?;
+        let pid = fs::read_to_string("/adapter.pid")?
+            .trim()
+            .parse::<i32>()
+            .map_err(|_| io::ErrorKind::InvalidData)?;
+        require(pid > 1)?;
+        c.adapter_pid = Some(pid);
+    } else {
+        require(
+            c.trusted_proxy_uid
+                .is_none_or(|uid| uid == geteuid().as_raw()),
+        )?;
+    }
     require(c.allow.is_empty() || c.trusted_proxy_uid.is_some())?;
     for (i, ip) in c.allow.iter().enumerate() {
         require(
@@ -189,6 +214,8 @@ struct Job {
 struct Lab {
     cfg: Config,
     origin: (u64, u64),
+    address: rustix::net::SocketAddrUnix,
+    gateway_uid: u32,
     policy: Mutex<Policy>,
     ready: [Condvar; WORKERS],
 }
@@ -206,6 +233,7 @@ impl Lab {
         config().is_ok_and(|c| {
             c.enabled == self.cfg.enabled
                 && c.origin == self.cfg.origin
+                && c.adapter_pid == self.cfg.adapter_pid
                 && c.edge_budgets == self.cfg.edge_budgets
                 && c.lab_enforcement == self.cfg.lab_enforcement
                 && c.allow == self.cfg.allow
@@ -271,6 +299,13 @@ impl Lab {
                 );
             }
         };
+        if self.cfg.adapter_pid.is_some()
+            && (r.route != "api"
+                || !matches!(r.assessment.subject, Some(1..=2))
+                || r.client != Some(IpAddr::from([192, 0, 2, 9])))
+        {
+            return self.complete(j, "none", deny("invalid", 400), 400, &[]);
+        }
         let d = profile::POLICY.measure(|| {
             self.policy
                 .lock()
@@ -280,8 +315,7 @@ impl Lab {
         let mut buf = [0; 8193];
         let (code, body) = match d.reject {
             Some(code) => (code, &[][..]),
-            None => http::forward(&r, &self.cfg.origin, self.origin, &mut buf)
-                .unwrap_or_else(|code| (code, &[])),
+            None => http::forward(&r, self, &mut buf).unwrap_or_else(|code| (code, &[])),
         };
         self.complete(j, r.route, d, code, body);
     }
@@ -363,7 +397,16 @@ impl Lab {
             if fds[1].revents().contains(PollFlags::IN) {
                 let (s, _) = listener.accept()?;
                 let end = Instant::now() + INPUT_BUDGET;
-                if !rustix::net::sockopt::socket_peercred(&s).is_ok_and(|p| p.uid == geteuid()) {
+                if !rustix::net::sockopt::socket_peercred(&s).is_ok_and(|p| {
+                    match self.cfg.adapter_pid {
+                        Some(pid) => {
+                            p.uid.as_raw() == 1000
+                                && p.gid.as_raw() == 1005
+                                && p.pid.as_raw_nonzero().get() == pid
+                        }
+                        None => p.uid.as_raw() == self.gateway_uid,
+                    }
+                }) {
                     continue;
                 }
                 let mut bytes = [0; 16];
@@ -403,17 +446,37 @@ fn serve(cfg: Config) -> io::Result<()> {
     require(fs::metadata("/proc/self/fd/1")?.file_type().is_fifo())?;
     // Keep both inode numbers allocated, including across unlink/rebind.
     let pinned = pin(&cfg.origin)?;
+    let bridge = cfg.adapter_pid.is_some();
+    let (path, mode) = if bridge {
+        let m = fs::symlink_metadata("/bridge")?;
+        require(m.is_dir() && m.uid() == 1001 && m.gid() == 1005 && m.mode() & 0o7777 == 0o2710)?;
+        (BRIDGE, 0o660)
+    } else {
+        (FRONT, 0o600)
+    };
+    let front_id = || {
+        if !bridge {
+            return socket_id(FRONT);
+        }
+        let m = fs::symlink_metadata(BRIDGE)?;
+        require(
+            m.file_type().is_socket() && private(&m, 0o660) && m.gid() == 1005 && m.nlink() == 1,
+        )?;
+        Ok((m.dev(), m.ino()))
+    };
     let lab = Lab {
+        address: rustix::net::SocketAddrUnix::new(cfg.origin.as_str())?,
+        gateway_uid: geteuid().as_raw(),
         origin: origin(&cfg.origin)?,
         policy: Mutex::new(Policy::new(cfg.edge_budgets)),
         cfg,
         ready: std::array::from_fn(|_| Condvar::new()),
     };
     require(inode(&pinned)? == lab.origin)?;
-    let listener = UnixListener::bind(FRONT)?;
-    fs::set_permissions(FRONT, std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
-    let front = pin(FRONT)?;
-    let id = socket_id(FRONT)?;
+    let listener = UnixListener::bind(path)?;
+    fs::set_permissions(path, std::os::unix::fs::PermissionsExt::from_mode(mode))?;
+    let front = pin(path)?;
+    let id = front_id()?;
     require(inode(&front)? == id)?;
     rustix::net::listen(&listener, 8)?;
     let lab = std::sync::Arc::new(lab);
@@ -439,8 +502,8 @@ fn serve(cfg: Config) -> io::Result<()> {
         failed |= handle.join().is_err();
     }
     require(!failed)?;
-    require(socket_id(FRONT)? == id)?;
-    fs::remove_file(FRONT)?;
+    require(front_id()? == id)?;
+    fs::remove_file(path)?;
     result
 }
 

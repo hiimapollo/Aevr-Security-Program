@@ -28,7 +28,15 @@ fn main() -> io::Result<()> {
     let path = "/edge/origin.sock";
     let listener = UnixListener::bind(path)?;
     fs::set_permissions(path, fs::Permissions::from_mode(0o660))?;
-    for _ in 0..12 {
+    let integrated = fs::read_to_string("/proc/cmdline")?
+        .split_whitespace()
+        .any(|x| x == "AevrBridge=1");
+    let expected: &[u8] = if integrated {
+        b"POST /api HTTP/1.1\r\nHost: origin.test\r\nContent-Type: application/json\r\nContent-Length: 37\r\nConnection: close\r\n\r\n{\"item\":1,\"units\":1,\"priority\":false}"
+    } else {
+        b"GET /login HTTP/1.1\r\nHost: origin.test\r\nContent-Type: application/octet-stream\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+    };
+    for _ in 0..if integrated { 128 } else { 12 } {
         let (mut s, _) = listener.accept()?;
         let cred = socket_peercred(&s)?;
         if cred.uid.as_raw() != 1001
@@ -49,8 +57,8 @@ fn main() -> io::Result<()> {
             }
             n += k;
         }
-        if &buf[..n] != b"GET /login HTTP/1.1\r\nHost: origin.test\r\nContent-Type: application/octet-stream\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" {
-            return Err(io::ErrorKind::InvalidData.into())
+        if &buf[..n] != expected {
+            return Err(io::ErrorKind::InvalidData.into());
         }
         s.set_write_timeout(Some(Duration::from_millis(100)))?;
         s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")?;
