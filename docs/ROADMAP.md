@@ -1,6 +1,6 @@
 # Development roadmap
 
-The [M4 gateway](GATEWAY.md) tests single-origin application defense without a cloud dependency. See [M4 evidence](M4-EVIDENCE.md) and [longer-term edge decisions](EDGE-PLAN.md).
+The [M4 gateway](GATEWAY.md) tests single-origin application defense without a cloud dependency. See [M4.1 qualification and the open latency gate](M4-1-EVIDENCE.md) and [longer-term edge decisions](EDGE-PLAN.md).
 
 The [M2.1 preview](DEVELOPMENT.md) adds eleven local review rules and a separate producer UID option. The [test record](M2-1-EVIDENCE.md) covers synthetic events, a minimal Linux guest and an isolated NGINX fixture. Production collector packaging, general binary scanning, full resource trials and distro qualification remain open. See the [detailed gates](MILESTONES.md). Public releases require explicit project-owner approval.
 
@@ -15,7 +15,7 @@ The [M2.1 preview](DEVELOPMENT.md) adds eleven local review rules and a separate
 | M6 · Operator experience | Local dashboard, recovery and installation | Accessibility, authorization and clean recovery |
 | M7 · Release qualification | Long trials, security audit, provenance and signing | Independent evidence and explicit owner approval |
 
-See the [current decision gates and resource budgets](NEXT-MILESTONES.md). M4 is laboratory-only. M5–M7 are proposals.
+See the [current decision gates and resource budgets](NEXT-MILESTONES.md). M4.1 is laboratory-only. M5 is on hold pending gate resolution or explicit owner approval of revised criteria. M5–M7 are proposals.
 
 ## Current work and next decision
 

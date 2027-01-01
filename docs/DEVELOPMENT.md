@@ -1,6 +1,6 @@
-# M4 developer preview
+# M4.1 developer preview
 
-The core remains monitor-only. The [gateway](GATEWAY.md) is a separate offline lab. Its temporary rate policy can only be activated through local supervisor input. See [M4 results](M4-EVIDENCE.md).
+The core remains monitor-only. The [gateway](GATEWAY.md) is a separate offline lab. Its temporary rate policy can only be activated through local supervisor input. See [M4.1 results and replay instructions](M4-1-EVIDENCE.md).
 
 The core can flag unusual patterns in one authorized input and changes to one selected file. Findings need operator review. The core has no public listener, automatic response, installer, remote management, telemetry or production support. License pending.
 
@@ -141,5 +141,5 @@ Read coverage.last_input_ms relative to uptime_ms. input_idle after 60 seconds o
 
 1. Stop input, scans and the core cleanly. Record the old binary, configuration, schema and pinned kit versions. If SQLite has a hot journal or pending WAL, recover with the original version in isolation before copying. Never discard sidecars.
 2. Make a private, consistent snapshot of configuration, database, baseline, result and checkpoint dependencies in a new restricted location. Keep sensitive producer data separately protected. Verify hashes, permissions and SQLite quick_check on an offline copy. Preserve the untouched original.
-3. Use a fresh working directory for qualification. M4 keeps core config version 1 and the M2 database layout. New audit bits and journal scope 3 can confuse older readers. Do not point an older binary at upgraded state. M1 needs a separate directory. No automatic migration or destructive fallback is provided.
+3. Use a fresh working directory for qualification. M4.1 keeps core config version 1 and the M2 database layout. New audit bits and journal scope 3 can confuse older readers. Do not point an older binary at upgraded state. M1 needs a separate directory. No automatic migration or destructive fallback is provided.
 4. Validate with aevr check, rules and a disposable startup. Confirm source identity, gaps and baseline before switching. Copied files can change inode or timestamps. Reapprove only after review. If validation fails, stop the new processes and restore the original binary and matching untouched state together. Reconcile missed input explicitly.

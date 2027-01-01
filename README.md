@@ -4,7 +4,7 @@
   <p><strong>Self-hosted server protection, with security and privacy built in from the start.</strong></p>
 
   <p>
-    <img alt="Development stage: M4 preview" src="https://img.shields.io/badge/stage-M4%20preview-4a78e5?style=flat-square" />
+    <img alt="Development stage: M4.1 preview" src="https://img.shields.io/badge/stage-M4.1%20preview-4a78e5?style=flat-square" />
     <img alt="Target platform: Linux" src="https://img.shields.io/badge/target-Linux-293649?style=flat-square" />
     <img alt="Deployment: self-hosted" src="https://img.shields.io/badge/deployment-self--hosted-293649?style=flat-square" />
     <img alt="Release: not available" src="https://img.shields.io/badge/release-not%20available-64748b?style=flat-square" />
@@ -14,7 +14,7 @@
 </div>
 
 > [!IMPORTANT]
-> **M4 · Independent Security Gateway developer lab.** Test a native Rust gateway in a disposable, network-isolated guest. Rate decisions start in shadow mode. Local, time-limited approval is required for lab enforcement. No public listener, deployable package or production qualification. See the [gateway guide](docs/GATEWAY.md), [measured results](docs/M4-EVIDENCE.md) and [future edge plan](docs/EDGE-PLAN.md).
+> **M4.1 · Independent Security Gateway developer lab.** Test a native Rust gateway in a disposable, network-isolated guest. Rate decisions start in shadow mode. Local, time-limited approval is required for lab enforcement. No public listener, deployable package or production qualification. See the [gateway guide](docs/GATEWAY.md), [measured results](docs/M4-1-EVIDENCE.md) and [future edge plan](docs/EDGE-PLAN.md).
 
 ## Overview
 
@@ -97,7 +97,7 @@ Linux servers are the initial target. Debian 13 and Ubuntu 24.04 LTS are the fir
 | M1 | Minimal unprivileged core, configuration, CLI and local collectors | Core tested, platform qualification open |
 | M2.1 | Detection under load, SSH exports, integrity and opt-in text scanning | Developer preview |
 | M3 | Device trust and scoped read-only status | Offline lab |
-| M4 | Independent Security Gateway and Defense Policy Lab | Offline prototype, performance gate open |
+| M4.1 | Gateway admission and performance qualification | Offline prototype, p95 gate failed |
 | M5 | Malware and host hygiene | Proposed |
 | M6 | Operator experience and recovery | Proposed |
 | M7 | Packaging, performance testing, security review and release readiness | Planned |

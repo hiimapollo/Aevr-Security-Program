@@ -1,6 +1,6 @@
-# Independent Security Gateway · M4 lab guide
+# Independent Security Gateway · M4.1 lab guide
 
-The goal is a free, self-hostable application security gateway. This branch demonstrates local origin protection without Cloudflare, another edge account, DNS or an Internet connection. Software licensing remains pending. Running a service still consumes computing resources and network capacity. This lab has no public endpoint, TLS terminator, cache, cross-site protection or volumetric mitigation. [Qualification results](M4-EVIDENCE.md) and [future edge work](EDGE-PLAN.md) are separate.
+The goal is a free, self-hostable application security gateway. This branch demonstrates local origin protection without Cloudflare, another edge account, DNS or an Internet connection. Software licensing remains pending. Running a service still consumes computing resources and network capacity. This lab has no public endpoint, TLS terminator, cache, cross-site protection or volumetric mitigation. [Qualification results](M4-1-EVIDENCE.md) and [future edge work](EDGE-PLAN.md) are separate.
 
 ## Reproduce the disposable lab
 
@@ -51,9 +51,9 @@ Send one ASCII command per line on the private supervisor pipe. Drain the JSON r
 
 | Command | Effect |
 | --- | --- |
-| status | Inspect mode, current lease, remaining milliseconds, preview, affected count, incomplete evidence, origin identity, last origin success, circuit, active and peak workers, errors, pressure and exclusions count. |
-| preview login or preview api | Start a 15-second shadow observation for one route. Inspect status and audit after benign fixture requests. Affected counts requests over budget, not distinct users. |
-| lease login 5 | At most one lease, 1–30 whole seconds. Requires lab_enforcement=true at startup, the matching unexpired preview with affected requests, a matching origin, no incomplete evidence, a closed circuit and no active worker. The same grammar applies to api. |
+| status | Inspect mode, current lease, remaining milliseconds, preview, affected count, incomplete evidence, origin identity, last origin success, circuit, queued, active, outstanding and peak active counts, errors, pressure and exclusions count. |
+| preview login or preview api | When idle, start a 15-second shadow observation for one route. Inspect status and audit after benign fixture requests. Affected counts requests over budget, not distinct users. |
+| lease login 5 | At most one lease, 1–30 whole seconds. Requires lab_enforcement=true at startup, the matching unexpired preview with affected requests, a matching origin, no incomplete evidence, a closed circuit and no queued or active job. The same grammar applies to api. |
 | revoke | Cancel the lease and preview locally. Counters remain to reveal continuing demand. A later lease needs new evidence. |
 | audit | Read the last 64 in-memory records and eviction count. No body, address, supplied identifier, raw URL, credentials or raw command text. |
 | stop or control EOF | Stop admission and drain bounded accepted work. Restart always begins in shadow with fresh counters and no previous approval. |
@@ -67,3 +67,11 @@ Four workers share a four-entry application queue. The requested kernel listen b
 The process limits address space to 256 MiB, descriptors to 64 and core dumps to zero, preserving tighter limits. There is no cgroup CPU guarantee. The 64-record ring is volatile, mutable by the local owner and unsuitable for durable incident evidence. Inspect privately before stopping. Control input and audit export are trusted local operations. The guest bounds test load separately.
 
 For a policy mistake use revoke and verify shadow with status. For an upstream failure restore the original listener before the next probe. A replaced socket requires a clean restart. Stop both processes, preserve only reviewed redacted diagnostics, discard the disposable guest and rerun the harness in a fresh workspace. Existing or replaced frontend paths are never automatically overwritten. A crash may leave a stale socket. Do not unlink an unknown path. No firewall, host proxy, account, route or persistent system configuration needs rollback.
+
+## M4.1 admission and performance review
+
+The single admission loop processes private control input before accepting another connection from the kernel backlog when both are ready. Admission begins when an authorized request enters the application queue. An unaccepted connection does not reserve a policy. The four-slot queue, active worker count and policy share one mutex. A worker removes the oldest job and increments active under that lock. At most four workers process jobs. Completions update counters and the audit ring before another control decision can observe the job as finished. Requests can complete in a different order from admission.
+
+Check outstanding, which equals queued plus active. Both preview and lease require zero outstanding jobs. A denied change leaves any existing lease and its deadline unchanged. Retry after draining and inspecting evidence. Revocation and expiry do not wait for idle. A queued request checks the current state at evaluation time. Already decided responses cannot be recalled. The input deadline starts immediately after accept and includes the queue wait. Slow partial transfers do not renew it.
+
+The opt-in gateway-profile Cargo feature adds process-local aggregate stage counts and nanosecond totals to status. It has no configuration effect. Read counters after draining because the individual atomic samples are not a transactional snapshot. Use [M4.1 evidence](M4-1-EVIDENCE.md) to reproduce profiling separately from latency tests. Keep using an ordinary uninstrumented build for the unchanged M4 benchmark.

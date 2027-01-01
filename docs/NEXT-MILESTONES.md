@@ -10,7 +10,7 @@ Independent review, actual distinct-device custody, broker isolation, trusted ti
 
 ## M4 · Independent Security Gateway and Defense Policy Lab
 
-[Offline results](M4-EVIDENCE.md) cover temporary native HTTP rate policy only. The 5% p95 overhead target remains open. See the [edge plan](EDGE-PLAN.md) for additional boundaries. No firewall adapter or public activation is approved.
+[Offline results](M4-EVIDENCE.md) cover temporary native HTTP rate policy only. The original 5% p95 overhead target remains mandatory. [M4.1 qualification](M4-1-EVIDENCE.md) did not meet it. Do not begin M5 until the gate is resolved or the owner explicitly approves revised criteria. See the [edge plan](EDGE-PLAN.md) for additional boundaries. No firewall adapter or public activation is approved.
 
 Start with monitor-only, explainable recommendations and a simulator. Show affected route, trusted origin assumptions, exclusions, burst window, proposed lease and rollback. First qualify a native API rate limiter. Consider a separate minimal firewall helper only after independent privilege review. Use exclusively disposable owner-controlled VMs with console recovery, automatic expiration and explicit local approval per change. No remotely triggered changes or host activation.
 
