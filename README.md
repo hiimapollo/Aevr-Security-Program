@@ -4,7 +4,7 @@
   <p><strong>Self-hosted server protection, with security and privacy built in from the start.</strong></p>
 
   <p>
-    <img alt="Development stage: M4.1 preview" src="https://img.shields.io/badge/stage-M4.1%20preview-4a78e5?style=flat-square" />
+    <img alt="Development stage: M5 review" src="https://img.shields.io/badge/stage-M5%20review-4a78e5?style=flat-square" />
     <img alt="Target platform: Linux" src="https://img.shields.io/badge/target-Linux-293649?style=flat-square" />
     <img alt="Deployment: self-hosted" src="https://img.shields.io/badge/deployment-self--hosted-293649?style=flat-square" />
     <img alt="Release: not available" src="https://img.shields.io/badge/release-not%20available-64748b?style=flat-square" />
@@ -14,25 +14,26 @@
 </div>
 
 > [!IMPORTANT]
-> **Aevr M4.1 is an isolated developer prototype.** The default branch is the project overview. Implementation is available on [dev/m4-1-gateway-qualification](https://github.com/hiimapollo/Aevr-Security-Program/tree/dev/m4-1-gateway-qualification). All 313 automated checks independently passed; the separate latency acceptance gate and memory diagnostic investigations remain open. M5 includes these corrective items, a full code review and expanded host protection. Do not deploy this preview as a production defense layer.
+> **Aevr M5 is an isolated developer review candidate, not a production release.** This default branch is a project overview. Implementation and evidence are available on [dev/m5-host-protection](https://github.com/hiimapollo/Aevr-Security-Program/tree/dev/m5-host-protection). The implementer reports 371 distinct automated cases passed; 217 targeted independent cases also passed. The original gateway p95 overhead target and the separate test-runner memory diagnostic remain unresolved. Do not deploy this preview as a production defense layer.
 
 ## Current development preview
 
-| | M4.1 status |
+| | M5 status |
 | :--- | :--- |
-| **Gateway** | Native Rust single-origin HTTP/1.1 gateway over private Unix sockets; shadow by default, temporary lab enforcement, expiry/rollback, queue admission serialized with policy transitions |
-| **Web defense** | Narrow request framing, limits, rate policies, trusted local proxy, circuit breaker, redacted audit |
-| **Host defense** | 11 detection rules, one file-integrity baseline; narrow SSH export profile |
-| **Antivirus** | Optional on-demand ClamAV for one explicitly selected ASCII text file up to 1 MiB; signed definitions, no quarantine |
-| **Device trust** | Expiring mutual TLS grants for three scoped read-only projections over private socket pairs, simulated endpoints only |
-| **Verification** | 313/313 distinct automated cases independently reproduced (277 defensive/resilience, 33 functional, 3 harmless scanner controls); original p95 overhead gate **failed** |
-| **Not available** | Production network transport/firewall activation, global DDoS capacity, CDN, DNS, whole-host antivirus, live device pairing |
+| **Gateway** | Native Rust single-origin HTTP/1.1 gateway over private Unix sockets; shadow by default, scoped temporary lab policy, expiry and rollback |
+| **Web defense** | Narrow request framing, limits, rate policies, trusted local proxy, circuit breaker and redacted audit |
+| **Host defense** | 11 detection rules; explicitly selected multi-file integrity snapshots, baseline approval and history; local approved Debian inventory and hygiene projections |
+| **Scanner** | Optional isolated lab scanner worker for one selected printable ASCII text file up to 1 MiB; pinned definitions, bounded admission, cancellation, OOM verdict and receipts; no automatic quarantine |
+| **Advisories** | Three pinned Debian records; strict mapping and freshness, unknown results for uncertainty; not a comprehensive vulnerability feed |
+| **Device trust** | Expiring mutual TLS grants for scoped read-only projections over simulated private endpoints |
+| **Verification** | Implementer: 371 distinct cases (313 retained, 58 new); 217 independent Rust, host, device, gateway and scanner/broker checks passed. Original ≤5% gateway p95 overhead gate **failed** |
+| **Not available** | Production network/firewall activation, global DDoS capacity, CDN, DNS, broad malware scanning, live device pairing or production deployment |
 
-[Browse M4.1 source](https://github.com/hiimapollo/Aevr-Security-Program/tree/dev/m4-1-gateway-qualification) · [Qualification report](https://github.com/hiimapollo/Aevr-Security-Program/blob/b0bcd5fef6f75126f7be68a8e6e9e61423799006/docs/M4-1-EVIDENCE.md) · [Gateway lab](https://github.com/hiimapollo/Aevr-Security-Program/blob/dev/m4-1-gateway-qualification/docs/GATEWAY.md)
+[Browse M5 source](https://github.com/hiimapollo/Aevr-Security-Program/tree/dev/m5-host-protection) · [M5 evidence and change ledger](https://github.com/hiimapollo/Aevr-Security-Program/blob/656cc4510219064b560d397af400e7a4d954cb62/docs/M5-EVIDENCE.md) · [Gateway lab](https://github.com/hiimapollo/Aevr-Security-Program/blob/dev/m4-1-gateway-qualification/docs/GATEWAY.md)
 
-The implementer measured a 21.7% p95 improvement in optimized builds and 85% fewer allocation events under the catalog profiler. An independent release repeat on the original frozen fixture measured 932 KiB gateway idle PSS and 1,017 KiB matched peak (gateway process only). Direct p95 was 174.314 µs, shadow p95 251.071 µs (+44.0%, +76.757 µs), above the original 5% limit. The separate catalog run measured +10.8% p95 overhead. These local synthetic results are not production throughput, Internet latency or global DDoS capacity. Memory diagnostics are still unresolved and no acceptance gate has been waived.
+M5's three reported optimized frozen gateway runs added 36.0–60.6% p95 latency versus direct access, missing the original target. Independent repeat: direct p95 204.880 µs; shadow 313.677 µs (+53.1%, +108.797 µs), isolated gateway idle PSS 1,004 KiB and matched peak 1,024 KiB. These synthetic results are not production throughput, Internet latency or volumetric DDoS capacity. The running-service Memcheck report is clean; a separate Rust test-runner 64-byte possible-loss finding remains open. No acceptance gate has been waived.
 
-Use disposable offline workspaces only. The scanner is a separate memory-intensive on-demand worker (~970 MiB independent peak sampled PSS). Harmless standard test and clean controls demonstrate only the narrow text profile, not general malware detection. External audit, extended reliability qualification and production deployment remain outstanding.
+Use disposable offline workspaces only. The optional scanner is a separate memory-intensive worker (about 966 MiB implementer-measured peak); harmless standard controls validate only the narrow text profile, not general malware detection. Broad format coverage, external audit, extended reliability qualification and production deployment remain outstanding.
 
 ## Overview
 
@@ -108,14 +109,14 @@ Linux servers are the initial target. Debian 13 and Ubuntu 24.04 LTS are the fir
 | M3 | Authenticated device trust, scoped read-only projections | [Offline lab preview](https://github.com/hiimapollo/Aevr-Security-Program/tree/dev/m3-device-trust) |
 | M4 | Independent security gateway, reverse-proxy and API defense policy lab | [Offline prototype](https://github.com/hiimapollo/Aevr-Security-Program/tree/dev/m4-security-gateway); performance gate open |
 | M4.1 | Gateway admission, performance qualification and corrective hardening | [Review branch](https://github.com/hiimapollo/Aevr-Security-Program/tree/dev/m4-1-gateway-qualification); original latency gate open |
-| M5 | Major host protection, threat intelligence and full code review; M4.1 corrective work | In development |
-| M6 | Operator experience, dashboard and recovery | Planned |
+| M5 | Major host protection, threat intelligence and full code review; M4.1 corrective work | [Review branch](https://github.com/hiimapollo/Aevr-Security-Program/tree/dev/m5-host-protection); release gates open |
+| M6 | Gateway and API security expansion, operator experience and recovery | In development; M5 release hold preserved |
 | M7 | Internal core qualification | Planned |
 | M8 | Secure edge fundamentals — TLS, DNS and caching | Proposed |
 | M9 | Multi-node resilience and independent assurance | Proposed |
 | M10 | Final V1 release qualification | Proposed; release only after owner approval |
 
-There is no announced release date. Each milestone must meet its verification criteria before being presented as complete. Later milestones are subject to change; see the [current preview roadmap](https://github.com/hiimapollo/Aevr-Security-Program/blob/dev/m4-security-gateway/docs/NEXT-MILESTONES.md).
+There is no announced release date. Each milestone must meet its verification criteria before being presented as complete. Later milestones are subject to change; see the [current preview roadmap](https://github.com/hiimapollo/Aevr-Security-Program/blob/dev/m5-host-protection/docs/NEXT-MILESTONES.md).
 
 ## Project documentation
 
