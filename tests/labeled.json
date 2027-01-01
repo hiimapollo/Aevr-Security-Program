@@ -1,0 +1,13 @@
+[
+  [1, "{\"v\":1,\"kind\":\"auth\",\"outcome\":\"success\"}"],
+  [2, "{\"outcome\":\"failure\",\"kind\":\"auth\",\"v\":1}"],
+  [3, "{\"v\":1,\"kind\":\"service\",\"outcome\":\"success\"}"],
+  [4, "{\"v\":1,\"kind\":\"service\",\"outcome\":\"failure\"}"],
+  [0, "{\"v\":1,\"kind\":\"service\",\"outcome\":true}"],
+  [0, "{\"v\":true,\"kind\":\"auth\",\"outcome\":\"success\"}"],
+  [0, "{\"v\":1,\"v\":1,\"kind\":\"auth\",\"outcome\":\"failure\"}"],
+  [0, "{\"v\":1,\"kind\":\"service\",\"outcome\":\"success\",\"extra\":\"CANARY\"}"],
+  [0, "[1,\"auth\",\"success\"]"],
+  [0, "{}{}"],
+  [0, " "]
+]

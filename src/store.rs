@@ -323,17 +323,28 @@ fn audit(tx: &rusqlite::Transaction, now: u64, action: u8, value: u64) -> rusqli
     Ok(())
 }
 
-pub fn ack(id: u64) -> Result<()> {
+fn check_scope(rule: usize, scope: u8) -> io::Result<()> {
+    require(match rule {
+        0..=2 => matches!(scope, 0 | 3),
+        3 | 4 | 9 => scope == 0,
+        5 => scope == 1,
+        6 => scope == 2,
+        7 | 8 | 10 => matches!(scope, 1 | 2),
+        _ => false,
+    })
+}
+
+pub fn ack(id: u64, retention: u64) -> Result<()> {
     require(safe_state("state.db")?)?;
     let mut store = Store::open(&mut Health::default())?;
     let tx = store.db.transaction()?;
+    let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
+    let (rule,scope):(usize,u8)=tx.query_row(
+        "SELECT rule,scope FROM alerts WHERE id=? AND ack=0 AND first>=0 AND first<=last AND last BETWEEN ? AND ? AND hits>0 AND evidence BETWEEN 0 AND 4294967295",
+        params![id,now.saturating_sub(retention),now],|row|Ok((row.get(0)?,row.get(1)?)))?;
+    check_scope(rule, scope)?;
     require(tx.execute("UPDATE alerts SET ack=1 WHERE id=? AND ack=0", [id])? == 1)?;
-    audit(
-        &tx,
-        SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs(),
-        2,
-        id,
-    )?;
+    audit(&tx, now, 2, id)?;
     tx.commit()?;
     Ok(())
 }
@@ -372,7 +383,9 @@ pub fn report(history: bool) -> Result<()> {
         while let Some(row) = rows.next()? {
             let index = row.get::<_, u8>(1)? as usize;
             let rule = rules::RULES.get(index).ok_or(io::Error::other("rule"))?;
-            let scope = match row.get::<_, u8>(2)? {
+            let code = row.get::<_, u8>(2)?;
+            check_scope(index, code)?;
+            let scope = match code {
                 1 => "login",
                 2 => "api",
                 3 => "ssh",
@@ -384,6 +397,11 @@ pub fn report(history: bool) -> Result<()> {
                     && row.get::<_, u64>(5)? > 0
                     && row.get::<_, u8>(7)? <= 1,
             )?;
+            let last = row.get::<_, u64>(4)?;
+            let age = SystemTime::now()
+                .duration_since(UNIX_EPOCH)?
+                .as_secs()
+                .checked_sub(last);
             let source = if index == 9 {
                 "watched.bin"
             } else if scope == "ssh" {
@@ -407,6 +425,8 @@ pub fn report(history: bool) -> Result<()> {
                 "signals":row.get::<_,u64>(5)?,
                 "evidence":row.get::<_,u32>(6)?,
                 "acknowledged":row.get::<_,bool>(7)?,
+                "age_seconds":age,
+                "historical":true,
                 "source":source
             }));
         }

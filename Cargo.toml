@@ -1,6 +1,6 @@
 [package]
 name = "aevr"
-version = "0.6.0-dev.1"
+version = "0.7.0-dev.1"
 edition = "2024"
 default-run = "aevr"
 publish = false

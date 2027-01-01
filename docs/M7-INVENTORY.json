@@ -1,0 +1,416 @@
+{
+  "component": "aevr",
+  "lock_sha256": "41b67e99807b087198eb4e4af377a08b6247a20f632f81beef6e439b748d5a2a",
+  "packages": [
+    {
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "bitflags",
+      "registry": "crates.io",
+      "sha256": "c2d47281998f4d2ec3a63acf067df95af90e24463102b0e318f2bc3a979722cf",
+      "version": "2.13.4"
+    },
+    {
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "block-buffer",
+      "registry": "crates.io",
+      "sha256": "43e7eabd7bc4da18c621ff9b7b3c6709f373bc4894616cdc37a72d4cf98b5e88",
+      "version": "0.12.3"
+    },
+    {
+      "declared_license": "MIT/Apache-2.0",
+      "name": "caps",
+      "registry": "crates.io",
+      "sha256": "fd1ddba47aba30b6a889298ad0109c3b8dcb0e8fc993b459daa7067d46f865e0",
+      "version": "0.5.6"
+    },
+    {
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "cc",
+      "registry": "crates.io",
+      "sha256": "7739e4728d64ba8d226aaa7b43327ae0f9c96845bd55e846e2611132900b3be4",
+      "version": "1.16.0"
+    },
+    {
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "cfg-if",
+      "registry": "crates.io",
+      "sha256": "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600",
+      "version": "1.0.5"
+    },
+    {
+      "declared_license": "Apache-2.0 OR MIT",
+      "name": "const-oid",
+      "registry": "crates.io",
+      "sha256": "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a",
+      "version": "0.10.3"
+    },
+    {
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "cpufeatures",
+      "registry": "crates.io",
+      "sha256": "792875f53bfca91efff5671af88fdc4e2522c9f2252002f23045316c3aaaba4f",
+      "version": "0.3.2"
+    },
+    {
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "crypto-common",
+      "registry": "crates.io",
+      "sha256": "ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453",
+      "version": "0.2.2"
+    },
+    {
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "digest",
+      "registry": "crates.io",
+      "sha256": "f1dd6dbb5841937940781866fa1281a1ff7bd3bf827091440879f9994983d5c2",
+      "version": "0.11.3"
+    },
+    {
+      "declared_license": "Apache-2.0 OR MIT",
+      "name": "equivalent",
+      "registry": "crates.io",
+      "sha256": "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826",
+      "version": "1.0.3"
+    },
+    {
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "errno",
+      "registry": "crates.io",
+      "sha256": "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776",
+      "version": "0.3.15"
+    },
+    {
+      "declared_license": "MIT/Apache-2.0",
+      "name": "fallible-iterator",
+      "registry": "crates.io",
+      "sha256": "2acce4a10f12dc2fb14a218589d4f1f62ef011b2d0cc4b3cb1bba8e94da14649",
+      "version": "0.3.0"
+    },
+    {
+      "declared_license": "MIT/Apache-2.0",
+      "name": "fallible-streaming-iterator",
+      "registry": "crates.io",
+      "sha256": "7360491ce676a36bf9bb3c56c1aa791658183a54d2744120f27285738d90465a",
+      "version": "0.1.9"
+    },
+    {
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "find-msvc-tools",
+      "registry": "crates.io",
+      "sha256": "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1",
+      "version": "0.1.18"
+    },
+    {
+      "declared_license": "Zlib",
+      "name": "foldhash",
+      "registry": "crates.io",
+      "sha256": "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb",
+      "version": "0.2.0"
+    },
+    {
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "hashbrown",
+      "registry": "crates.io",
+      "sha256": "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc",
+      "version": "0.17.2"
+    },
+    {
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "hashlink",
+      "registry": "crates.io",
+      "sha256": "8fe4badf6aa94b0c8888a01da97c6c5b5757556ca683880f3bc77ff3ca3d2aae",
+      "version": "0.12.3"
+    },
+    {
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "httparse",
+      "registry": "crates.io",
+      "sha256": "6dbf3de79e51f3d586ab4cb9d5c3e2c14aa28ed23d180cf89b4df0454a69cc87",
+      "version": "1.10.1"
+    },
+    {
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "hybrid-array",
+      "registry": "crates.io",
+      "sha256": "bddab54b28b8a2c2c8b5c976a5a325b3f166910cf5b0f64f0a415e9317072a89",
+      "version": "0.4.16"
+    },
+    {
+      "declared_license": "Apache-2.0 OR MIT",
+      "name": "indexmap",
+      "registry": "crates.io",
+      "sha256": "79f7d9f3c5adb32b20c91a75e49ba642d67cf8a0c3df7432e685f2bfefa14b78",
+      "version": "2.15.0"
+    },
+    {
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "itoa",
+      "registry": "crates.io",
+      "sha256": "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4",
+      "version": "1.0.19"
+    },
+    {
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "libc",
+      "registry": "crates.io",
+      "sha256": "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308",
+      "version": "0.2.192"
+    },
+    {
+      "declared_license": "MIT",
+      "name": "libsqlite3-sys",
+      "registry": "crates.io",
+      "sha256": "7afda52a0fe64b054cb7027592478e1121f85e3a81cb767e9920eeb4578572aa",
+      "version": "0.41.0"
+    },
+    {
+      "declared_license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "name": "linux-raw-sys",
+      "registry": "crates.io",
+      "sha256": "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53",
+      "version": "0.12.1"
+    },
+    {
+      "declared_license": "Unlicense OR MIT",
+      "name": "memchr",
+      "registry": "crates.io",
+      "sha256": "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36",
+      "version": "2.8.4"
+    },
+    {
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "pkg-config",
+      "registry": "crates.io",
+      "sha256": "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548",
+      "version": "0.3.34"
+    },
+    {
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "proc-macro2",
+      "registry": "crates.io",
+      "sha256": "00f528c9ee4b908f08eb962dc889d0131b4f10de6eecd9e83c18fbaee1bef229",
+      "version": "1.0.113"
+    },
+    {
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "quote",
+      "registry": "crates.io",
+      "sha256": "1fbf4db142a473a8d80c26bbf18454ed458bf8d26c8219c331daecfdbd079001",
+      "version": "1.0.47"
+    },
+    {
+      "declared_license": "MIT",
+      "name": "rsqlite-vfs",
+      "registry": "crates.io",
+      "sha256": "353b74f9810d5b085b6c42c9d86a5f0fdb795553235cdd48753b32e3809d18a7",
+      "version": "0.2.0"
+    },
+    {
+      "declared_license": "MIT",
+      "name": "rusqlite",
+      "registry": "crates.io",
+      "sha256": "18c59678a9392184cbb205d0b162dd5a96950101ed44679c7afbe676dd6e2cb9",
+      "version": "0.44.0"
+    },
+    {
+      "declared_license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "name": "rustix",
+      "registry": "crates.io",
+      "sha256": "78fc28619c8989d5a51b5e9d2aa50debdfbb0ede0659b117f31a1bf800072f51",
+      "version": "1.1.7"
+    },
+    {
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "serde",
+      "registry": "crates.io",
+      "sha256": "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9",
+      "version": "1.0.230"
+    },
+    {
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "serde_core",
+      "registry": "crates.io",
+      "sha256": "10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28",
+      "version": "1.0.230"
+    },
+    {
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "serde_derive",
+      "registry": "crates.io",
+      "sha256": "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e",
+      "version": "1.0.230"
+    },
+    {
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "serde_json",
+      "registry": "crates.io",
+      "sha256": "32677bed4724cf5acfc0a6e253be59bdf934239bd35e0e5f7c67966db69bf39a",
+      "version": "1.0.158"
+    },
+    {
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "serde_spanned",
+      "registry": "crates.io",
+      "sha256": "9c187e0a369471c550af028cba56d4f4fa2a489ad28151ae95a4d340a2a8b782",
+      "version": "1.1.3"
+    },
+    {
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "sha2",
+      "registry": "crates.io",
+      "sha256": "820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c",
+      "version": "0.11.3"
+    },
+    {
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "shlex",
+      "registry": "crates.io",
+      "sha256": "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba",
+      "version": "2.0.1"
+    },
+    {
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "signal-hook",
+      "registry": "crates.io",
+      "sha256": "e172ce136889b21a5488cfe8601c0a2c97cff11816705e9ab91943b4778efb07",
+      "version": "0.4.7"
+    },
+    {
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "signal-hook-registry",
+      "registry": "crates.io",
+      "sha256": "e8688983a5d291cd2220e0f2823aa7b29a2c221ae7066b5815408ea3a3808a34",
+      "version": "1.4.9"
+    },
+    {
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "smallvec",
+      "registry": "crates.io",
+      "sha256": "b6aa7f1a21ff270100763253ce249fb77ec7838eb9cf1607f9ce5c900478484e",
+      "version": "1.16.8"
+    },
+    {
+      "declared_license": "MIT",
+      "name": "sqlite-wasm-rs",
+      "registry": "crates.io",
+      "sha256": "96a699020b511fe064f00451f05c8730f19da4d06a1c979e601737569e8ab468",
+      "version": "0.7.1"
+    },
+    {
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "syn",
+      "registry": "crates.io",
+      "sha256": "6748d478e5cb88a3b8c8c10c8fc0923473780cb4dd5daab8a4218d868aa75347",
+      "version": "3.0.15"
+    },
+    {
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "thiserror",
+      "registry": "crates.io",
+      "sha256": "c1dfcc3ba68cfafb6c61ba4d65260ba1bc77fc3491e9f6f29de85a9f48131259",
+      "version": "2.0.29"
+    },
+    {
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "thiserror-impl",
+      "registry": "crates.io",
+      "sha256": "eadf10195abdb4749cc4199321ffc9da4ec62c481aa6d067817aa9ae5b730a15",
+      "version": "2.0.29"
+    },
+    {
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "toml",
+      "registry": "crates.io",
+      "sha256": "26b1f26e9485c1fa43ee89fe76e9f3fb9e2e52bb227f8594b4d687496b83d073",
+      "version": "1.2.3+spec-1.1.0"
+    },
+    {
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "toml_datetime",
+      "registry": "crates.io",
+      "sha256": "173f25c883cd2176a2d8212155638c0a60d484a9d84546d270866f40f56b6e49",
+      "version": "1.1.3+spec-1.1.0"
+    },
+    {
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "toml_parser",
+      "registry": "crates.io",
+      "sha256": "0bb28d6e049a9766c3bd91a8326e6179f5b132dec87906bb97018ef7a2f3431a",
+      "version": "1.1.7+spec-1.1.0"
+    },
+    {
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "toml_writer",
+      "registry": "crates.io",
+      "sha256": "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a",
+      "version": "1.2.0+spec-1.1.0"
+    },
+    {
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "typenum",
+      "registry": "crates.io",
+      "sha256": "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20",
+      "version": "1.20.1"
+    },
+    {
+      "declared_license": "(MIT OR Apache-2.0) AND Unicode-3.0",
+      "name": "unicode-ident",
+      "registry": "crates.io",
+      "sha256": "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563",
+      "version": "1.0.27"
+    },
+    {
+      "declared_license": "MIT/Apache-2.0",
+      "name": "vcpkg",
+      "registry": "crates.io",
+      "sha256": "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426",
+      "version": "0.2.15"
+    },
+    {
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "windows-link",
+      "registry": "crates.io",
+      "sha256": "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5",
+      "version": "0.2.1"
+    },
+    {
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "windows-link",
+      "registry": "crates.io",
+      "sha256": "f4e57b2aae53a240c62b65069a63eaf8d5fa747f5d0d8e670c5210a98847bce4",
+      "version": "0.101.0"
+    },
+    {
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "windows-sys",
+      "registry": "crates.io",
+      "sha256": "ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc",
+      "version": "0.61.2"
+    },
+    {
+      "declared_license": "MIT OR Apache-2.0",
+      "name": "windows-sys",
+      "registry": "crates.io",
+      "sha256": "eed2df9f5f458664c87437f6758f0d93085b06433bf66b2b84c23c19f3d2012c",
+      "version": "0.101.0"
+    },
+    {
+      "declared_license": "MIT",
+      "name": "winnow",
+      "registry": "crates.io",
+      "sha256": "8c3b93199df0ab874cdf0c6a94f0a0dc3423fe41f1cafb62b8bd7b1deb277aef",
+      "version": "1.0.5"
+    },
+    {
+      "declared_license": "MIT",
+      "name": "zmij",
+      "registry": "crates.io",
+      "sha256": "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b",
+      "version": "1.0.23"
+    }
+  ],
+  "project_license": "pending",
+  "schema": 1,
+  "scope": "Cargo.lock including target-specific and build dependencies",
+  "version": "0.7.0-dev.1"
+}

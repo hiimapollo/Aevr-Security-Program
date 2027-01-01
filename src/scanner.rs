@@ -185,7 +185,7 @@ impl Report {
 fn fresh(timestamp: Option<u64>, hours: u64) -> bool {
     timestamp
         .and_then(|t| now().checked_sub(t))
-        .is_some_and(|age| age < hours * 3600)
+        .is_some_and(|age| hours.checked_mul(3600).is_some_and(|limit| age < limit))
 }
 fn load(f: &File) -> io::Result<Report> {
     let mut bytes = Vec::new();

@@ -277,7 +277,7 @@ fn serve(dir: File, cfg: Config) -> io::Result<()> {
             previous = wall;
             last = Instant::now();
             if Instant::now() >= recheck {
-                health.restart_required = !config().is_ok_and(|v| v == cfg);
+                health.restart_required |= !config().is_ok_and(|v| v == cfg);
                 recheck = Instant::now() + Duration::from_secs(1);
             }
             let stable = fs::canonicalize(".").is_ok_and(|d| d == work)
@@ -285,14 +285,21 @@ fn serve(dir: File, cfg: Config) -> io::Result<()> {
                 && fs::symlink_metadata(SOCKET)
                     .is_ok_and(|m| m.ino() == socket_inode && private(&m, 0o600));
             // Do not advance cursors or prune by a suspect wall clock.
-            if health.clock_jump {
+            if health.clock_jump || health.restart_required {
                 health.restart_required = true;
+                health.pending_bytes = None;
+                if cfg.integrity {
+                    health.integrity = integrity::State::Unavailable;
+                }
                 health.rules_active = false;
                 health.readable = false;
             } else {
                 health.storage_ok = stable && store.tick(&mut health, &cfg).is_ok();
             }
             if !health.storage_ok {
+                if cfg.integrity {
+                    health.integrity = integrity::State::Unavailable;
+                }
                 health.pending_bytes = None;
                 health.readable = false;
                 health.rules_active = false;
@@ -405,10 +412,12 @@ fn run() -> Result<u8, (u8, &'static str)> {
             let n = id
                 .to_str()
                 .and_then(|x| x.parse::<u64>().ok())
-                .filter(|x| *x > 0)
+                .filter(|x| {
+                    *x > 0 && *x <= i64::MAX as u64 && id.to_str() == Some(x.to_string().as_str())
+                })
                 .ok_or(invalid)?;
             dir.try_lock().map_err(|_| unavailable)?;
-            store::ack(n).map_err(|_| unavailable)?;
+            store::ack(n, config().map_err(|_| invalid)?.retention()).map_err(|_| unavailable)?;
             println!("acknowledged");
             Ok(0)
         }

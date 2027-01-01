@@ -63,6 +63,10 @@ pub(super) fn respond(s: UnixStream, shared: &Mutex<Health>, started: Instant) -
     h.uptime_ms = now;
     h.stale = h.snapshot_age_ms > 1500;
     if h.stale {
+        if h.integrity != integrity::State::Off {
+            h.integrity = integrity::State::Unavailable;
+        }
+        h.pending_bytes = None;
         h.rules_active = false;
         h.readable = false;
     }
@@ -88,7 +92,22 @@ pub(super) fn status(json: bool) -> io::Result<u8> {
             && response.iter().filter(|b| matches!(b, b'{' | b'[')).count() == 1,
     )?;
     let h: Health = serde_json::from_slice(&response)?;
-    require(h.sources <= 1 && h.retained <= 4096 && h.retained <= h.accepted)?;
+    require(
+        h.sources <= 1
+            && h.retained <= 4096
+            && h.retained <= h.accepted
+            && h.unacknowledged <= 128
+            && (1..=168).contains(&h.definition_hours)
+            && h.route_capacity == rules::ROUTE_CAPACITY
+            && h.client_drops <= h.dropped_keys
+            && h.stale == (h.snapshot_age_ms > 1500)
+            && h.snapshot_age_ms <= h.uptime_ms
+            && h.last_poll_ms.is_none_or(|t| t <= h.uptime_ms)
+            && h.last_input_ms.is_none_or(|t| t <= h.uptime_ms)
+            && !(h.normalized && h.journal)
+            && (!h.rules_active || (h.readable && (h.journal || h.normalized)))
+            && (!h.readable || (h.sources == 1 && h.storage_ok && !h.stale)),
+    )?;
     let av = scanner::status(h.scanner_enabled, h.definition_hours);
     let ok = h.healthy() && av.covered();
     let info = av.json();
