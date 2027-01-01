@@ -1,6 +1,6 @@
 # Roadmap v0.1 and verification plan
 
-Use the [current gates](NEXT-MILESTONES.md) for M3–M7. See [M4.1 qualification](M4-1-EVIDENCE.md), [M4 evidence](M4-EVIDENCE.md), [M3 evidence](M3-EVIDENCE.md), [M2.1 evidence](M2-1-EVIDENCE.md), [M2 evidence](M2-EVIDENCE.md) and [M1 history](EVIDENCE.md). The targets below remain acceptance criteria. The current roadmap moves device pairing into M3 and defers privileged enforcement.
+Use the [current gates](NEXT-MILESTONES.md) for M3–M10. See the [M5 review](M5-EVIDENCE.md). See [M4.1 qualification](M4-1-EVIDENCE.md), [M4 evidence](M4-EVIDENCE.md), [M3 evidence](M3-EVIDENCE.md), [M2.1 evidence](M2-1-EVIDENCE.md), [M2 evidence](M2-EVIDENCE.md) and [M1 history](EVIDENCE.md). The targets below remain acceptance criteria. The current roadmap moves device pairing into M3 and defers privileged enforcement.
 Versions below are internal targets, not released packages. Each gate requires a reproducible record of revision, environment, test inputs, expected and actual results, limitations, reviewer and unresolved risks. A skipped required check leaves the gate open. Owner approves scope and release. Implementer supplies evidence. An independent reviewer evaluates privileged paths before activation. No live service tests.
 
 ## M0 · design v0.1

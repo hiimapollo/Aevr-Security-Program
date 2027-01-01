@@ -4,7 +4,7 @@
   <p><strong>Self-hosted server protection, with security and privacy built in from the start.</strong></p>
 
   <p>
-    <img alt="Development stage: M4.1 preview" src="https://img.shields.io/badge/stage-M4.1%20preview-4a78e5?style=flat-square" />
+    <img alt="Development stage: M5 preview" src="https://img.shields.io/badge/stage-M5%20preview-4a78e5?style=flat-square" />
     <img alt="Target platform: Linux" src="https://img.shields.io/badge/target-Linux-293649?style=flat-square" />
     <img alt="Deployment: self-hosted" src="https://img.shields.io/badge/deployment-self--hosted-293649?style=flat-square" />
     <img alt="Release: not available" src="https://img.shields.io/badge/release-not%20available-64748b?style=flat-square" />
@@ -14,7 +14,9 @@
 </div>
 
 > [!IMPORTANT]
-> **M4.1 · Independent Security Gateway developer lab.** Test a native Rust gateway in a disposable, network-isolated guest. Rate decisions start in shadow mode. Local, time-limited approval is required for lab enforcement. No public listener, deployable package or production qualification. See the [gateway guide](docs/GATEWAY.md), [measured results](docs/M4-1-EVIDENCE.md) and [future edge plan](docs/EDGE-PLAN.md).
+> **M5 · Host protection developer lab.** [Review the isolated scanner, integrity snapshots and package checks](docs/M5-EVIDENCE.md). The gateway still fails its latency gate. Monitor-only by default. No deployment or release approval.
+
+> **Gateway lab.** Test a native Rust gateway in a disposable, network-isolated guest. Rate decisions start in shadow mode. Local, time-limited approval is required for lab enforcement. No public listener, deployable package or production qualification. See the [gateway guide](docs/GATEWAY.md), [measured results](docs/M4-1-EVIDENCE.md) and [future edge plan](docs/EDGE-PLAN.md).
 
 ## Overview
 
@@ -98,9 +100,10 @@ Linux servers are the initial target. Debian 13 and Ubuntu 24.04 LTS are the fir
 | M2.1 | Detection under load, SSH exports, integrity and opt-in text scanning | Developer preview |
 | M3 | Device trust and scoped read-only status | Offline lab |
 | M4.1 | Gateway admission and performance qualification | Offline prototype, p95 gate failed |
-| M5 | Malware and host hygiene | Proposed |
+| M5 | Malware and host hygiene | Isolated review branch, qualification open |
 | M6 | Operator experience and recovery | Proposed |
-| M7 | Packaging, performance testing, security review and release readiness | Planned |
+| M7 | Internal assurance and packaging | Planned |
+| M8–M10 | Edge labs, resilience and conditional V1 review | [Future gates](docs/NEXT-MILESTONES.md) |
 
 There is no announced release date. Each milestone must meet its verification criteria before being presented as complete. See the [full roadmap](docs/ROADMAP.md).
 

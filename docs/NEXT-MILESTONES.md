@@ -1,4 +1,4 @@
-# M3–M7 decision gates
+# M3–M10 decision gates
 
 This sequence supersedes older numbering. M3 and M4 have isolated lab implementations. Future budgets are proposed acceptance thresholds. Test with synthetic data and consenting disposable guests. Record exact revision, package provenance, CPU, peak and idle PSS, latency distribution, duration, dropped work, failures and skips. Compare against the same hardware, OS and load. Retain all previous regression suites. A missing required result, unauthorized access, secret disclosure, unexplained loss, management lockout or unresolved high-impact finding blocks promotion. Keep the feature disabled until reviewed and retested. Owner approval is separate from test success.
 
@@ -10,7 +10,7 @@ Independent review, actual distinct-device custody, broker isolation, trusted ti
 
 ## M4 · Independent Security Gateway and Defense Policy Lab
 
-[Offline results](M4-EVIDENCE.md) cover temporary native HTTP rate policy only. The original 5% p95 overhead target remains mandatory. [M4.1 qualification](M4-1-EVIDENCE.md) did not meet it. Do not begin M5 until the gate is resolved or the owner explicitly approves revised criteria. See the [edge plan](EDGE-PLAN.md) for additional boundaries. No firewall adapter or public activation is approved.
+[Offline results](M4-EVIDENCE.md) cover temporary native HTTP rate policy only. The original 5% p95 overhead target remains mandatory. [M4.1 qualification](M4-1-EVIDENCE.md) did not meet it. The owner authorized parallel M5 lab work. The gate remains open and blocks promotion. See the [edge plan](EDGE-PLAN.md) for additional boundaries. No firewall adapter or public activation is approved.
 
 Start with monitor-only, explainable recommendations and a simulator. Show affected route, trusted origin assumptions, exclusions, burst window, proposed lease and rollback. First qualify a native API rate limiter. Consider a separate minimal firewall helper only after independent privilege review. Use exclusively disposable owner-controlled VMs with console recovery, automatic expiration and explicit local approval per change. No remotely triggered changes or host activation.
 
@@ -19,7 +19,7 @@ Start with monitor-only, explainable recommendations and a simulator. Show affec
 
 ## M5 · Malware and host hygiene
 
-Separate scanner UID and cgroup first. Proposed starting limits are one job, 1.5 GiB aggregate memory, one CPU, 90 seconds elapsed and 64 MiB scratch. Require observable timeout, cancellation and OOM recovery with no stuck jobs or core outage. Requalify on small guests or disable the worker there.
+See [M5 implementation and outstanding gates](M5-EVIDENCE.md). Qualify the scanner UID and cgroup separately. Proposed starting limits are one job, 1.5 GiB aggregate memory, one CPU, 90 seconds elapsed and 64 MiB scratch. Require observable timeout, cancellation and OOM recovery with no stuck jobs or core outage. Requalify on small guests or disable the worker there.
 
 For each candidate file format, require clean controls and harmless standard test fixtures offline, bounded parsing, accurate unsupported and incomplete outcomes, and zero sample egress or automatic deletion. Test signed definition freshness, invalid signatures and rollback refusal. No clean verdict after truncated or skipped work. Add read-only inventory, SBOM correlation, vendor backport and configuration drift fixtures. Require an unknown result for ambiguous package mappings. No actual malware or automatic remediation.
 
@@ -29,8 +29,20 @@ Build an optional local native or authenticated local web dashboard. Show actual
 
 On clean Debian 13 and Ubuntu 24.04 guests each, perform three install, upgrade, interrupted recovery and removal cycles. Verify backup integrity, explicit retention choices, secure restored permissions and no unexpected units, credentials or firewall changes. Defer if recovery needs undocumented manual repair.
 
-## M7 · Release qualification
+## M7 · Internal qualification
 
 Run ≥24 hours of coverage-guided fuzzing per untrusted parser and ≥48 hours of mixed-load soak per supported platform. Require no unresolved crash, hang, unbounded growth, unexplained loss or breached documented cap. Compare after warmup, with ≤10% idle PSS drift and <1% core idle CPU over 30 minutes. Revisit the threat model, commission independent audit, triage dependencies and resolve critical/high findings before promotion.
 
 Require two independent clean builds with identical unsigned payload digests, complete SBOM and provenance, offline-verifiable signatures, rejected tampering and unauthorized downgrades, documented key recovery and a vulnerability reporting channel. Block release without a license decision, support ownership and explicit owner approval. No public binary, installation or deployment is authorized by this plan.
+
+## M8 · Edge lifecycle lab
+
+Test maintained TLS, manual DNS changes and opt-in caching in private namespaces. Require controlled expiry, renewal and rollback, zero cross-host cache reuse, authenticated-response bypass and bounded eviction. No public issuance or DNS changes.
+
+## M9 · Resilience and independent assurance
+
+Exercise partition, restart, identity revocation and stale policy recovery across consenting isolated nodes. Require evidence of bounded resource use and zero unauthorized state transitions. Repeat independent review after fixes. No global network capacity claim.
+
+## M10 · Conditional first V1 release target
+
+Every fifth milestone gets an expanded review and evidence ledger. Reproduce earlier gates on all supported platforms, close the latency decision, complete independent security review, verify signed artifacts and rehearse recovery. Require license and release approval before distribution. A calendar target cannot override a failed gate.

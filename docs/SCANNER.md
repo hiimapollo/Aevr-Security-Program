@@ -29,6 +29,10 @@ Run `aevr check`, then `aevr scan`. Read the latest outcome with `aevr scan-stat
 
 Scan commands return 0 for clean or disabled, 1 for detected and 2 for other reported states. Setup, lock or configuration errors return 3 or 4. Check the state even after exit 0. The legacy top-level scanner field reads unavailable for a disabled integration. Use antivirus.state to distinguish disabled. The current scan incident is separate from the event alert database. Preserve the redacted result privately before another scan if a history is needed.
 
+## M5 review boundary
+
+The original one-shot scan below remains separate from the [UML broker](M5-EVIDENCE.md). The latter has a dedicated guest account. Both pin the exact approved CVD pair in src/scanner.rs before signature checks. A newer pair requires deliberate code review and new evidence. Use a fresh workspace for M5. Keep older state separate. Run `aevr verify-kit` for a no-sample preflight and `aevr scan-history` for up to 16 historical local outcomes. The stable scan.lock file serializes local preflight and scans. scan.pending blocks reuse after interruption. Stop all writers, preserve the workspace and re-establish state from trusted inputs in a new private directory. Never remove an unexplained staging file automatically.
+
 ## Approved kit and trust boundary
 
 The qualification kit is Debian amd64 ClamAV 1.4.7+dfsg-3 from the signed forky package index. This is a self-contained test selection, not approval to mix distribution repositories on a server. Keep packages outside the host installation. Verify the Debian InRelease signature and Packages digest, then verify each package hash in [the evidence](M2-1-EVIDENCE.md). Extract in an isolated workspace with dpkg-deb -x. No maintainer scripts are needed. Copy these regular files into a new private kit directory, dereferencing the verified package's SONAME symlinks at staging time.

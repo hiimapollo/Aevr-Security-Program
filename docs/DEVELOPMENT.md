@@ -1,4 +1,6 @@
-# M4.1 developer preview
+# M5 developer preview
+
+Start with the [M5 evidence and reproduction guide](M5-EVIDENCE.md). Host checks use a separate one-shot companion.
 
 The core remains monitor-only. The [gateway](GATEWAY.md) is a separate offline lab. Its temporary rate policy can only be activated through local supervisor input. See [M4.1 results and replay instructions](M4-1-EVIDENCE.md).
 
