@@ -12,6 +12,9 @@ import sys
 import time
 
 PIN = "b232e12ae94144ee7812060a4c78f57b4a97e2fa09bbc8f7d43f30372462a9b0"
+# Deliberately narrower than the set of all binaries built from each source.
+MAPPINGS = {"curl": {"curl", "libcurl4t64"}, "openssh": {"openssh-client", "openssh-server"},
+            "openssl": {"openssl", "libssl3t64"}}
 SLOT = r"slot(0[1-9]|1[0-6])"
 PACKAGE = r"[a-z0-9][a-z0-9+.-]{1,63}"
 VERSION = r"(?:[0-9]{1,8}:)?[0-9][0-9a-zA-Z.~+-]{0,79}"
@@ -255,6 +258,10 @@ def assess(doc, feed, now):
             reason = "distribution_or_origin"
         elif p["source"] not in feed["fixed"]:
             reason = "unmapped"
+        elif (p["name"] not in MAPPINGS.get(p["source"], set())
+              or p["arch"] == "all"
+              or re.sub(r"\+b[0-9]+$", "", p["version"]) != p["source_version"]):
+            reason = "inconsistent_source"
         if reason:
             items.append(dict(index=i, state="unknown", reason=reason))
             continue

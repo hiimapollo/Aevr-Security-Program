@@ -60,6 +60,14 @@ if mode in ("absent","missing","invalid"):
                  "invalid":("definitions_invalid","V03")}[mode]
     invoke(state)
     print(key,state)
+    if mode=="absent":
+        for _ in range(18):
+            invoke(state)
+        history=json.loads(subprocess.check_output(["/aevr","scan-history"]))
+        assert history["historical_only"] and len(history["scans"])==16
+        assert all(set(s)=={"outcome","daily","finished"} and s["outcome"]=="unavailable"
+                   for s in history["scans"])
+        print("V20 bounded redacted scan history")
 elif mode=="sample":
     # The operator supplies only the standard harmless 68-byte test string via stdin.
     import hashlib
@@ -78,6 +86,14 @@ else:
     cfg.write_text(base+"definition_hours=1\n")
     invoke("definitions_stale")
     print("V06 stale definition policy")
+    cfg.write_text(base)
+    target.unlink()
+    prior=Path("scan.result").read_bytes()
+    kit=json.loads(subprocess.check_output(["/aevr","verify-kit"],timeout=30))
+    assert kit["verified"] and kit["daily_version"]==28227 and not kit["scanned"]
+    assert Path("scan.result").read_bytes()==prior
+    target.write_bytes(b"ordinary synthetic text\n")
+    print("V21 independent signed kit verification")
     cfg.write_text(base+"scan_timeout=1\n")
     invoke("timed_out")
     print("V07 hard deadline")

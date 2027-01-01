@@ -359,6 +359,16 @@ fn run() -> Result<u8, (u8, &'static str)> {
         [a] if a == "scan" || a == "scan-status" => {
             scanner::run(&config().map_err(|_| invalid)?, a == "scan").map_err(|_| unavailable)
         }
+        [a] if a == "broker-lab" || a == "submit-lab" => {
+            let cfg = config().map_err(|_| invalid)?;
+            scanner::guest::run(&cfg, a == "broker-lab").map_err(|_| unavailable)
+        }
+        [a] if a == "scan-history" => {
+            scanner::history(&config().map_err(|_| invalid)?).map_err(|_| unavailable)
+        }
+        [a] if a == "verify-kit" => {
+            scanner::verify(&config().map_err(|_| invalid)?).map_err(|_| unavailable)
+        }
         [a] if a == "rules" => {
             let cfg = config().map_err(|_| invalid)?;
             println!(

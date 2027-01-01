@@ -1,5 +1,6 @@
 //! Explicit, one-file scans. No antivirus process or periodic AV I/O in serve.
 use super::*;
+pub(super) mod guest;
 use rustix::fs::{MemfdFlags, OFlags, StatVfsMountFlags, memfd_create, statvfs};
 use sha2::{Digest, Sha256};
 use std::{
@@ -52,16 +53,27 @@ enum State {
     ScanFailed,
     Cancelled,
     TimedOut,
+    MemoryExhausted,
     Clean,
     Detected,
     FileChanged,
     UnsupportedInput,
     Expired,
 }
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Observation {
+    finished: Option<u64>,
+    outcome: State,
+    daily: Option<u32>,
+}
+
 #[derive(Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Report {
     state: State,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    previous: Vec<Observation>,
     engine_verified: bool,
     daily_version: Option<u32>,
     definitions_unix: Option<u64>,
@@ -105,6 +117,9 @@ impl Report {
             }
             Disabled => "No file scanning requested.",
             Running => "Scan in progress.",
+            MemoryExhausted => {
+                "Worker cgroup recorded an OOM kill. Leave scanning off until sufficient memory is available."
+            }
             Unavailable => "Check the approved scanner kit and sandbox availability.",
             _ => "No current verdict. Review the input, limits and worker status, then rescan.",
         };
@@ -123,6 +138,17 @@ impl Report {
     pub fn covered(&self) -> bool {
         matches!(self.state, State::Clean | State::Disabled)
     }
+    fn observation(&self) -> Observation {
+        Observation {
+            finished: self.finished_unix,
+            outcome: if matches!(self.state, State::Running | State::Disabled) {
+                State::ScanFailed
+            } else {
+                self.state
+            },
+            daily: self.daily_version,
+        }
+    }
     fn code(&self) -> u8 {
         match self.state {
             State::Clean | State::Disabled => 0,
@@ -137,7 +163,7 @@ impl Report {
         if !self.engine_verified
             || self.daily_version != Some(28227)
             || self.database.is_none()
-            || self.definitions_unix.is_none()
+            || self.definitions_unix != Some(1798698501)
             || self.definitions_unix > self.finished_unix
         {
             self.state = State::ScanFailed
@@ -163,9 +189,16 @@ fn fresh(timestamp: Option<u64>, hours: u64) -> bool {
 }
 fn load(f: &File) -> io::Result<Report> {
     let mut bytes = Vec::new();
-    f.take(1025).read_to_end(&mut bytes)?;
-    require(bytes.len() <= 1024 && bytes.starts_with(MAGIC))?;
-    Ok(serde_json::from_slice(&bytes[MAGIC.len()..])?)
+    f.take(4097).read_to_end(&mut bytes)?;
+    require(bytes.len() <= 4096 && bytes.starts_with(MAGIC))?;
+    let r: Report = serde_json::from_slice(&bytes[MAGIC.len()..])?;
+    require(
+        r.previous.len() <= 15
+            && r.previous
+                .iter()
+                .all(|item| !matches!(item.outcome, State::Running | State::Disabled)),
+    )?;
+    Ok(r)
 }
 // Serialize on a stable inode, never on the replaceable receipt itself.
 fn save(r: &Report) -> io::Result<()> {
@@ -174,8 +207,10 @@ fn save(r: &Report) -> io::Result<()> {
         .write(true)
         .mode(0o600)
         .open("scan.pending")?;
+    let raw = serde_json::to_vec(r)?;
+    require(raw.len() + MAGIC.len() <= 4096)?;
     stage.write_all(MAGIC)?;
-    stage.write_all(&serde_json::to_vec(r)?)?;
+    stage.write_all(&raw)?;
     stage.sync_all()?;
     fs::rename("scan.pending", RESULT)?;
     File::open(".")?.sync_all()
@@ -285,63 +320,66 @@ fn pinned(files: &[(&str, &str)], max: u64, stop: &AtomicBool) -> io::Result<()>
 }
 
 struct Job {
+    guest: Option<guest::Permit>,
     stop: Arc<AtomicBool>,
     until: Instant,
 }
 impl Job {
     // The kit is a trusted, immutable mount. Bind individual files, not its parent.
     fn worker(&self, argv: &[&str], input: Stdio) -> Result<(i32, String), State> {
-        let mut cmd = Command::new("/usr/bin/bwrap");
-        cmd.env_clear().args([
-            "--unshare-all",
-            "--die-with-parent",
-            "--new-session",
-            "--clearenv",
-            "--cap-drop",
-            "ALL",
-            "--ro-bind",
-            "/usr/lib",
-            "/usr/lib",
-            "--symlink",
-            "usr/lib",
-            "/lib",
-            "--ro-bind",
-            "/usr/lib64",
-            "/usr/lib64",
-            "--symlink",
-            "usr/lib64",
-            "/lib64",
-            "--ro-bind",
-            "/usr/bin/prlimit",
-            "/limit",
-            "--dev",
-            "/dev",
-            "--size",
-            "67108864",
-            "--tmpfs",
-            "/tmp",
-            "--chdir",
-            "/tmp",
-            "--setenv",
-            "LD_LIBRARY_PATH",
-            "/av",
-            "--setenv",
-            "LC_ALL",
-            "C",
-        ]);
-        for name in PINS
-            .map(|(name, _)| name)
-            .into_iter()
-            .chain(["main.cvd", "daily.cvd"])
-        {
-            cmd.args([
+        let mut cmd = if let Some(permit) = &self.guest {
+            permit.command(argv)?
+        } else {
+            let mut cmd = Command::new("/usr/bin/bwrap");
+            cmd.env_clear().args([
+                "--unshare-all",
+                "--die-with-parent",
+                "--new-session",
+                "--clearenv",
+                "--cap-drop",
+                "ALL",
                 "--ro-bind",
-                &format!("{KIT}/{name}"),
-                &format!("/av/{name}"),
+                "/usr/lib",
+                "/usr/lib",
+                "--symlink",
+                "usr/lib",
+                "/lib",
+                "--ro-bind",
+                "/usr/lib64",
+                "/usr/lib64",
+                "--symlink",
+                "usr/lib64",
+                "/lib64",
+                "--ro-bind",
+                "/usr/bin/prlimit",
+                "/limit",
+                "--dev",
+                "/dev",
+                "--size",
+                "67108864",
+                "--tmpfs",
+                "/tmp",
+                "--chdir",
+                "/tmp",
+                "--setenv",
+                "LD_LIBRARY_PATH",
+                "/av",
+                "--setenv",
+                "LC_ALL",
+                "C",
             ]);
-        }
-        let mut child = cmd
-            .args([
+            for name in PINS
+                .map(|(name, _)| name)
+                .into_iter()
+                .chain(["main.cvd", "daily.cvd"])
+            {
+                cmd.args([
+                    "--ro-bind",
+                    &format!("{KIT}/{name}"),
+                    &format!("/av/{name}"),
+                ]);
+            }
+            cmd.args([
                 "/limit",
                 "--as=2147483648",
                 "--cpu=45",
@@ -349,8 +387,11 @@ impl Job {
                 "--core=0",
                 "--fsize=67108864",
                 "--",
-            ])
-            .args(argv)
+            ]);
+            cmd.args(argv);
+            cmd
+        };
+        let mut child = cmd
             .stdin(input)
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -384,12 +425,15 @@ impl Job {
                     Err(_) => State::ScanFailed,
                 }
             };
+            if self.guest.is_some() {
+                guest::terminate_group(child.id());
+            }
             let _ = child.kill();
             let _ = child.wait();
             return Err(reason);
         }
     }
-    fn execute(&self, cfg: &Config, report: &mut Report) -> Result<State, State> {
+    fn verify(&self, cfg: &Config, report: &mut Report) -> Result<(), State> {
         use State::*;
         pinned(&PINS, 32 << 20, &self.stop).map_err(|_| {
             if self.stop.load(Ordering::Relaxed) {
@@ -429,7 +473,20 @@ impl Job {
         if !fresh(report.definitions_unix, cfg.av_age()) {
             return Err(DefinitionsStale);
         }
-        let snapshot = sample(report).map_err(|_| ScanFailed)?;
+        Ok(())
+    }
+    fn execute(
+        &self,
+        cfg: &Config,
+        report: &mut Report,
+        submitted: Option<File>,
+    ) -> Result<State, State> {
+        use State::*;
+        self.verify(cfg, report)?;
+        let snapshot = match submitted {
+            None => sample(report).map_err(|_| ScanFailed)?,
+            Some(file) => file,
+        };
         if !plain(&snapshot).map_err(|_| ScanFailed)? {
             return Err(UnsupportedInput);
         }
@@ -453,7 +510,7 @@ impl Job {
             ],
             snapshot.into(),
         )?;
-        if !same_file(report.target) {
+        if self.guest.is_none() && !same_file(report.target) {
             return Err(FileChanged);
         }
         match code {
@@ -501,16 +558,7 @@ fn sample(report: &mut Report) -> io::Result<File> {
     buf.rewind()?;
     Ok(buf)
 }
-pub(super) fn run(cfg: &Config, scan: bool) -> io::Result<u8> {
-    if !cfg.scanner || !scan {
-        let result = status(cfg.scanner, cfg.av_age());
-        println!("{}", result.json());
-        return Ok(result.code());
-    }
-    let stop = Arc::new(AtomicBool::new(false));
-    for sig in [signal_hook::consts::SIGINT, signal_hook::consts::SIGTERM] {
-        signal_hook::flag::register(sig, stop.clone())?;
-    }
+fn acquire() -> io::Result<File> {
     let lock = match existing(LOCK)? {
         Some(f) => f,
         None => File::options()
@@ -521,19 +569,47 @@ pub(super) fn run(cfg: &Config, scan: bool) -> io::Result<u8> {
     };
     require(lock.metadata()?.len() == 0)?;
     lock.try_lock().map_err(|_| io::ErrorKind::WouldBlock)?;
-    if let Some(old) = existing(RESULT)? {
-        load(&old)?;
+    Ok(lock)
+}
+pub(super) fn run(cfg: &Config, scan: bool) -> io::Result<u8> {
+    if !cfg.scanner || !scan {
+        let result = status(cfg.scanner, cfg.av_age());
+        println!("{}", result.json());
+        return Ok(result.code());
     }
+    let stop = Arc::new(AtomicBool::new(false));
+    for sig in [signal_hook::consts::SIGINT, signal_hook::consts::SIGTERM] {
+        signal_hook::flag::register(sig, stop.clone())?;
+    }
+    let _lock = acquire()?;
+    let previous = match existing(RESULT)? {
+        None => Vec::new(),
+        Some(file) => {
+            let mut old = load(&file)?;
+            if old.previous.len() == 15 {
+                old.previous.remove(0);
+            }
+            old.previous.push(old.observation());
+            old.previous
+        }
+    };
     let mut r = Report {
+        previous,
         state: State::Running,
         ..Default::default()
     };
     save(&r)?;
     let job = Job {
+        guest: None,
         stop,
         until: Instant::now() + Duration::from_secs(cfg.scan_timeout.unwrap_or(75)),
     };
-    r.state = job.execute(cfg, &mut r).unwrap_or_else(|s| s);
+    r.state = job.execute(cfg, &mut r, None).unwrap_or_else(|s| s);
+    if job.stop.load(Ordering::Relaxed) {
+        r.state = State::Cancelled
+    } else if Instant::now() >= job.until {
+        r.state = State::TimedOut
+    }
     r.finished_unix = Some(now());
     r.refresh(cfg.av_age());
     save(&r)?;
@@ -549,4 +625,44 @@ fn detection_needs_provenance() {
     };
     r.refresh(24);
     assert_eq!(r.state, State::ScanFailed);
+}
+
+pub(super) fn history(cfg: &Config) -> io::Result<u8> {
+    require(cfg.scanner)?;
+    let lock = open_input(LOCK)?;
+    lock.try_lock_shared()
+        .map_err(|_| io::ErrorKind::WouldBlock)?;
+    require(existing("scan.pending")?.is_none())?;
+    let mut r = load(&open_input(RESULT)?)?;
+    r.previous.push(r.observation());
+    println!(
+        "{}",
+        serde_json::json!({"historical_only":true,"scans":r.previous})
+    );
+    Ok(0)
+}
+
+pub(super) fn verify(cfg: &Config) -> io::Result<u8> {
+    require(cfg.scanner)?;
+    let lock = acquire()?;
+    let job = Job {
+        stop: Arc::new(AtomicBool::new(false)),
+        guest: None,
+        until: Instant::now() + Duration::from_secs(cfg.scan_timeout.unwrap_or(75)),
+    };
+    let mut r = Report::default();
+    let result = job.verify(cfg, &mut r);
+    let ok = result.is_ok() && Instant::now() < job.until;
+    let problem = if ok {
+        None
+    } else {
+        Some(result.err().unwrap_or(State::TimedOut))
+    };
+    println!(
+        "{}",
+        serde_json::json!({"verified":ok,"problem":problem,
+        "daily_version":r.daily_version,"built":r.definitions_unix,"scanned":false})
+    );
+    drop(lock);
+    Ok(if ok { 0 } else { 2 })
 }

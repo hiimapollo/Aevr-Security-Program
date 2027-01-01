@@ -20,7 +20,13 @@ fn send(mut s: &UnixStream, bytes: &[u8]) -> io::Result<()> {
 }
 
 // One operation per connection. Half-close is mandatory to reject trailing data.
-fn receive(mut s: &UnixStream, max: usize) -> io::Result<Vec<u8>> {
+pub(super) fn receive(s: &UnixStream, max: usize) -> io::Result<Vec<u8>> {
+    frame(s, max, None)
+}
+pub(super) fn receive_tail(s: &UnixStream, max: usize, first: u8) -> io::Result<Vec<u8>> {
+    frame(s, max, Some(first))
+}
+fn frame(mut s: &UnixStream, max: usize, first: Option<u8>) -> io::Result<Vec<u8>> {
     let deadline = Instant::now() + Duration::from_secs(2);
     let mut read = |mut buf: &mut [u8]| -> io::Result<()> {
         while !buf.is_empty() {
@@ -34,7 +40,12 @@ fn receive(mut s: &UnixStream, max: usize) -> io::Result<Vec<u8>> {
         Ok(())
     };
     let mut header = [0; 4];
-    read(&mut header)?;
+    if let Some(b) = first {
+        header[0] = b;
+        read(&mut header[1..])?;
+    } else {
+        read(&mut header)?;
+    }
     let n = u32::from_be_bytes(header) as usize;
     require(n > 0 && n <= max)?;
     let mut bytes = vec![0; n];

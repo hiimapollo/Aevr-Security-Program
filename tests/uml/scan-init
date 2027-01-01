@@ -1,0 +1,137 @@
+#!/bin/busybox sh
+[ "$$" = 1 ] || exit 1
+export PATH=/bin
+/bin/busybox --install -s /bin
+mount -t proc proc /proc
+grep -qw 'AevrScannerLab=1' /proc/cmdline || exit 1
+mount -t devtmpfs devtmpfs /dev
+exec >/dev/console 2>&1
+trap 'poweroff -f' EXIT
+set -eu
+mount -t sysfs sysfs /sys
+mount -t cgroup2 none /sys/fs/cgroup
+mount -t tmpfs -o size=64m,mode=1777 tmpfs /tmp
+mount -o bind /av /av
+mount -o remount,bind,ro /av /av
+grep ' /av ' /proc/mounts
+cg=/sys/fs/cgroup
+cat "$cg/cgroup.controllers"
+echo '+cpu +memory +pids' > "$cg/cgroup.subtree_control"
+mkdir "$cg/scan"
+cg=$cg/scan
+echo 1610612736 > "$cg/memory.max"
+if test -f "$cg/memory.swap.max"; then echo 0 > "$cg/memory.swap.max"; fi
+echo 100000 100000 > "$cg/cpu.max"
+echo 8 > "$cg/pids.max"
+umask 077
+mkdir /exchange /worker /core
+chown 1003:1004 /exchange /worker
+chmod 710 /exchange
+chown 1001:1004 /core
+for dir in /worker /core; do
+  printf 'version=1\nscanner=true\n' >"$dir/aevr.toml"
+done
+chown 1003:1004 /worker/aevr.toml
+chown 1001:1004 /core/aevr.toml
+echo 'ordinary laboratory control' >/core/scan.bin
+chown 1001:1004 /core/scan.bin
+as_user(){ who=$1; shift; setpriv --no-new-privs --reuid="$who" --regid=1004 --clear-groups --bounding-set=-all --inh-caps=-all --ambient-caps=-all "$@"; }
+cd /core
+if as_user 1003 cat /core/scan.bin >/dev/null 2>&1; then exit 1; fi
+if as_user 1001 cat /worker/aevr.toml >/dev/null 2>&1; then exit 1; fi
+echo 'MB01 mutually private directories'
+start(){
+  sh -c 'echo $$ >/sys/fs/cgroup/scan/cgroup.procs; cd /worker; exec setpriv --no-new-privs --reuid=1003 --regid=1004 --clear-groups --bounding-set=-all --inh-caps=-all --ambient-caps=-all aevr broker-lab' &
+  pid=$!
+  sleep 0.25
+  test -S /exchange/scan.sock
+}
+# A failed cgroup admission cannot leave a listening socket.
+echo 67108864 > "$cg/memory.max"
+if start && wait "$pid"; then exit 1; fi
+test ! -e /exchange/scan.sock
+echo 1610612736 > "$cg/memory.max"
+echo 'MB03 insufficient memory budget refused'
+deny_frame(){
+  start
+  printf "$2" | as_user "$1" socat -t 1 - UNIX-CONNECT:/exchange/scan.sock >/tmp/response 2>/dev/null || :
+  rc=0; wait "$pid" || rc=$?
+  test "$rc" = 3 && test ! -s /tmp/response && test ! -e /exchange/scan.sock || exit 1
+}
+deny_frame 1002 '\000\000\000\002\001a'
+echo 'MB04 group member with wrong credentials denied'
+deny_frame 1001 '\000\000\000\002\002a'
+echo 'MB05 unknown protocol version'
+deny_frame 1001 '\000\020\000\002'
+echo 'MB06 oversized frame'
+deny_frame 1001 '\000\000\000\002\001aa'
+echo 'MB07 trailing bytes'
+deny_frame 1001 '\000\000\000\004\001a'
+echo 'MB08 truncated frame'
+start
+as_user 1001 aevr submit-lab >/tmp/stopped &
+client=$!
+sleep 0.4
+test ! -e /exchange/scan.sock
+if as_user 1001 aevr submit-lab; then exit 1; fi
+echo 'MB09 no queuing while occupied'
+kill -TERM "$pid"
+wait "$pid"
+rc=0; wait "$client" || rc=$?
+test "$rc" = 2
+grep -q '"state":"cancelled"' /tmp/stopped
+test -z "$(cat "$cg/cgroup.procs")"
+echo 'MB10 cancellation and process cleanup'
+echo scan_timeout=1 >> /worker/aevr.toml
+start
+rc=0; as_user 1001 aevr submit-lab >/tmp/stopped || rc=$?
+wait "$pid"
+test "$rc" = 2
+grep -q '"state":"timed_out"' /tmp/stopped
+test -z "$(cat "$cg/cgroup.procs")"
+echo 'MB11 bounded worker deadline'
+printf 'version=1\nscanner=true\n' > /worker/aevr.toml
+# Reduce only the disposable guest scanner cgroup after admission.
+start
+as_user 1001 aevr submit-lab >/tmp/pressure &
+client=$!
+sleep 0.5
+echo 201326592 > "$cg/memory.max"
+rc=0; wait "$client" || rc=$?
+wait "$pid"
+test "$rc" = 2
+grep -q '"state":"memory_exhausted"' /tmp/pressure
+grep -qx 'oom_kill 1' "$cg/memory.events"
+test -z "$(cat "$cg/cgroup.procs")"
+echo 1610612736 > "$cg/memory.max"
+echo 'MB12 cgroup OOM reported and reaped'
+start
+cat /proc/$pid/cgroup
+grep -E 'CapEff|NoNewPrivs|Uid|Gid' /proc/$pid/status
+grep '^Pss:' /proc/$pid/smaps_rollup
+cat "$cg/cpu.stat" | head -1
+date +%s
+as_user 1001 aevr submit-lab >/tmp/reply &
+client=$!
+peak=0
+while kill -0 "$pid" 2>/dev/null; do
+  sum=0
+  for proc in $(cat "$cg/cgroup.procs"); do
+    value=$(awk '/^Pss:/{print $2}' "/proc/$proc/smaps_rollup" 2>/dev/null || :)
+    sum=$((sum+${value:-0}))
+  done
+  if [ "$sum" -gt "$peak" ]; then peak=$sum; fi
+  sleep 0.25
+done
+echo "Worker PSS peak KiB $peak"
+wait "$client"
+wait "$pid"
+date +%s
+cat /tmp/reply
+cat "$cg/memory.events" "$cg/cpu.stat" "$cg/memory.peak"
+grep -q '"state":"clean"' /tmp/reply
+test ! -e /exchange/scan.sock
+echo 'MB02 authenticated isolated control'
+grep -qx 'oom_kill 1' "$cg/memory.events"
+test -z "$(cat "$cg/cgroup.procs")"
+echo SCANNER_OK
