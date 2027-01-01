@@ -4,7 +4,7 @@
   <p><strong>Self-hosted server protection, with security and privacy built in from the start.</strong></p>
 
   <p>
-    <img alt="Development stage: M3 preview" src="https://img.shields.io/badge/stage-M3%20preview-4a78e5?style=flat-square" />
+    <img alt="Development stage: M4 preview" src="https://img.shields.io/badge/stage-M4%20preview-4a78e5?style=flat-square" />
     <img alt="Target platform: Linux" src="https://img.shields.io/badge/target-Linux-293649?style=flat-square" />
     <img alt="Deployment: self-hosted" src="https://img.shields.io/badge/deployment-self--hosted-293649?style=flat-square" />
     <img alt="Release: not available" src="https://img.shields.io/badge/release-not%20available-64748b?style=flat-square" />
@@ -14,22 +14,25 @@
 </div>
 
 > [!IMPORTANT]
-> **Aevr M3 is a monitor-only developer preview.** The default branch is the project overview; implementation is available on [dev/m3-device-trust](https://github.com/hiimapollo/Aevr-Security-Program/tree/dev/m3-device-trust). No supported release or production protection guarantee exists.
+> **Aevr M4 is an isolated developer prototype.** The default branch is the project overview. Implementation is available on [dev/m4-security-gateway](https://github.com/hiimapollo/Aevr-Security-Program/tree/dev/m4-security-gateway). All 303 automated cases passed independently, but the p95 overhead acceptance gate failed. Do not deploy this preview as a production defense layer.
 
 ## Current development preview
 
-| | M3 status |
+| | M4 status |
 | :--- | :--- |
-| **Detection** | 11 explainable rules for explicitly supplied authentication, connection, listener and HTTP observations; reserved aggregate capacity and narrow SSH journal export support |
-| **File integrity** | One approved regular-file baseline; changes produce alerts, not quarantine |
-| **Antivirus** | Optional, on-demand ClamAV check of one explicitly selected plain ASCII text file up to 1 MiB; signed definitions, alert-only |
-| **Device trust** | One manually confirmed pair, pinned mutual TLS 1.3, expiring scoped read-only identity, health and alert-count responses; isolated socket-pair lab only |
-| **Verification** | 229/229 distinct checks passed: 204 defensive/resilience, 22 functional and 3 scanner verdict controls; independently rerun in disposable offline fixtures on Dec 31, 2026 ET |
-| **Not available** | Production gateway or automatic blocking, live LAN pairing, whole-host antivirus, upstream DDoS mitigation and remote management |
+| **Gateway** | Native Rust single-origin HTTP/1.1 gateway over private local Unix sockets; dry-run by default, scoped lab-only enforcement, expiry and rollback |
+| **Web defense** | Narrow request framing/size/concurrency limits, per-client and per-route rates, trusted local proxy mode, circuit breaker, redacted audit |
+| **Host defense** | Retained 11 detection rules and one file-integrity baseline; narrow SSH export profile |
+| **Antivirus** | Optional, on-demand ClamAV for one explicitly selected plain ASCII text file up to 1 MiB; signed definitions, no quarantine |
+| **Device trust** | Expiring mutual TLS grants for three scoped read-only projections over private socket pairs, simulated endpoints only |
+| **Verification** | 303/303 automated cases independently reproduced (269 defensive/resilience, 31 functional, 3 harmless scanner controls). Separate p95 overhead gate **failed**. |
+| **Not available** | Production HTTP/TLS transport, network firewall activation, global DDoS capacity, CDN, DNS, whole-host antivirus, live device pairing |
 
-[Browse M3 source](https://github.com/hiimapollo/Aevr-Security-Program/tree/dev/m3-device-trust) · [Test evidence](https://github.com/hiimapollo/Aevr-Security-Program/blob/01a5bab15a9124ee7cc122ba511ad02a4118b3bd/docs/M3-EVIDENCE.md) · [Pairing lab](https://github.com/hiimapollo/Aevr-Security-Program/blob/dev/m3-device-trust/docs/PAIRING.md) · [Developer instructions](https://github.com/hiimapollo/Aevr-Security-Program/blob/dev/m3-device-trust/docs/DEVELOPMENT.md)
+[Browse M4 source](https://github.com/hiimapollo/Aevr-Security-Program/tree/dev/m4-security-gateway) · [Implementer report](https://github.com/hiimapollo/Aevr-Security-Program/blob/f4cd9e16157b4c01a13ebf865c96f2e4616f8058/docs/M4-EVIDENCE.md) · [Gateway lab](https://github.com/hiimapollo/Aevr-Security-Program/blob/dev/m4-security-gateway/docs/GATEWAY.md) · [Future edge plan](https://github.com/hiimapollo/Aevr-Security-Program/blob/dev/m4-security-gateway/docs/EDGE-PLAN.md)
 
-The separate optional scanner used roughly 966 MiB peak sampled PSS during qualification; it does not run continually. A harmless EICAR test and two clean controls verify only the narrow scanner profile, not real-world detection rates. Pairing was tested over private anonymous socket pairs in an isolated lab under one guest UID, not across independent physical devices. Use disposable workspaces; do not rely on this preview as an active defense layer. External audit, long-duration testing and real deployment remain outstanding.
+The independent repeat sampled 1.68 MiB gateway process idle PSS and 2.39 MiB peak (excluding host monitor, origin, scanner and supervisor). At matched fixture pacing, gateway CPU was 0.594% of one logical CPU. Direct p95 was 187.336 µs and shadow p95 was 427.774 µs: +128.3% (+240.438 µs), exceeding the 5% goal. These are disposable local debug-build observations, not production throughput, Internet latency or DDoS capacity. M4.1 is addressing the open performance gate.
+
+Use disposable offline workspaces only. The optional scanner separately consumes roughly 965 MiB peak sampled PSS; harmless standard test and clean controls demonstrate only the narrow text profile. No deployment, external security audit, real LAN/device custody or extended reliability qualification has been performed.
 
 ## Overview
 
@@ -103,12 +106,13 @@ Linux servers are the initial target. Debian 13 and Ubuntu 24.04 LTS are the fir
 | M2 | Explainable detection, alert lifecycle and file integrity | [Monitor-only preview](https://github.com/hiimapollo/Aevr-Security-Program/tree/dev/m2-monitor); further qualification pending |
 | M2.1 | Scanner coverage, collector qualification and reliability hardening | [Developer preview](https://github.com/hiimapollo/Aevr-Security-Program/tree/dev/m2-1-hardening); wider scanner and production qualification pending |
 | M3 | Authenticated device trust, scoped read-only projections | [Offline lab preview](https://github.com/hiimapollo/Aevr-Security-Program/tree/dev/m3-device-trust) |
-| M4 | Independent security gateway, reverse-proxy and API defense policy lab | In development; no production activation |
+| M4 | Independent security gateway, reverse-proxy and API defense policy lab | [Offline prototype](https://github.com/hiimapollo/Aevr-Security-Program/tree/dev/m4-security-gateway); performance gate open |
+| M4.1 | Gateway performance qualification and corrective hardening | In development |
 | M5 | Malware and host hygiene | Planned |
 | M6 | Operator experience, dashboard and recovery | Planned |
 | M7 | Packaging, performance testing, security review and release qualification | Planned |
 
-There is no announced release date. Each milestone must meet its verification criteria before being presented as complete. Later milestones are subject to change; see the [current preview roadmap](https://github.com/hiimapollo/Aevr-Security-Program/blob/dev/m3-device-trust/docs/NEXT-MILESTONES.md).
+There is no announced release date. Each milestone must meet its verification criteria before being presented as complete. Later milestones are subject to change; see the [current preview roadmap](https://github.com/hiimapollo/Aevr-Security-Program/blob/dev/m4-security-gateway/docs/NEXT-MILESTONES.md).
 
 ## Project documentation
 
