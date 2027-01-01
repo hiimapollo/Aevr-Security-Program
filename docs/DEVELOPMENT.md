@@ -1,4 +1,6 @@
-# M6 developer preview
+# M6.1 developer preview
+
+Run the [corrective qualification sequence](M6-1-EVIDENCE.md) in addition to the retained M6 checks.
 
 See the [API lab](API-LAB.md) and [M6 evidence](M6-EVIDENCE.md) for new entry points.
 

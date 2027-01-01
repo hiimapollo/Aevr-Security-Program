@@ -4,7 +4,7 @@
   <p><strong>Self-hosted server protection, with security and privacy built in from the start.</strong></p>
 
   <p>
-    <img alt="Development stage: M6 preview" src="https://img.shields.io/badge/stage-M6%20preview-4a78e5?style=flat-square" />
+    <img alt="Development stage: M6.1 preview" src="https://img.shields.io/badge/stage-M6.1%20preview-4a78e5?style=flat-square" />
     <img alt="Target platform: Linux" src="https://img.shields.io/badge/target-Linux-293649?style=flat-square" />
     <img alt="Deployment: self-hosted" src="https://img.shields.io/badge/deployment-self--hosted-293649?style=flat-square" />
     <img alt="Release: not available" src="https://img.shields.io/badge/release-not%20available-64748b?style=flat-square" />
@@ -14,6 +14,8 @@
 </div>
 
 > [!IMPORTANT]
+> **M6.1 · Corrective qualification.** [See the paired measurements and review](docs/M6-1-EVIDENCE.md). The original latency gate still fails. This internal branch tightens lease approval, shutdown and private receipt handling.
+
 > **M6 · API defense and operator lab.** [Try the isolated API profile](docs/API-LAB.md) or [review the evidence](docs/M6-EVIDENCE.md). Preview policy matches, compare labeled summaries and inspect gateway and host observations through a local CLI. Enforcement requires an explicit short-lived lab lease. The original latency gate remains open.
 
 > **M5 · Host protection developer lab.** [Review the isolated scanner, integrity snapshots and package checks](docs/M5-EVIDENCE.md). The gateway still fails its latency gate. Monitor-only by default. No deployment or release approval.
@@ -104,6 +106,7 @@ Linux servers are the initial target. Debian 13 and Ubuntu 24.04 LTS are the fir
 | M4.1 | Gateway admission and performance qualification | Offline prototype, p95 gate failed |
 | M5 | Malware and host hygiene | Isolated review branch, qualification open |
 | M6 | API defense, local operator and workspace recovery | Internal lab only, promotion blocked |
+| M6.1 | Corrective review | Performance gate failed, no promotion |
 | M7 | Internal assurance and packaging | Planned |
 | M8–M10 | Edge labs, resilience and conditional V1 review | [Future gates](docs/NEXT-MILESTONES.md) |
 
