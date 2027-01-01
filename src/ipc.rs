@@ -78,15 +78,23 @@ pub(super) fn status(json: bool) -> io::Result<u8> {
     )?;
     let h: Health = serde_json::from_slice(&response)?;
     require(h.sources <= 1 && h.retained <= 4096 && h.retained <= h.accepted)?;
-    let state = if h.healthy() { "healthy" } else { "degraded" };
+    let av = scanner::status(h.scanner_enabled, h.definition_hours);
+    let ok = h.healthy() && av.covered();
+    let info = av.json();
+    let label = if h.scanner_enabled {
+        info["state"].as_str().unwrap_or("unavailable")
+    } else {
+        "unavailable"
+    };
+    let state = if ok { "healthy" } else { "degraded" };
     if json {
         println!(
             "{}",
-            serde_json::json!({"v":1,"mode":"monitor-only","scanner":"unavailable","definitions":"unknown","enforcement":"off","status":state,"coverage":h})
+            serde_json::json!({"v":1,"mode":"monitor-only","scanner":label,"antivirus":info,"enforcement":"off","status":state,"coverage":h})
         );
     } else {
         println!(
-            "{state} | monitor-only | sources {} | readable {} | storage_ok {} | invalid {} | gaps {} | limited {} | stale {} | open {} | integrity {:?} | scanner unavailable",
+            "{state} | monitor-only | sources {} | readable {} | storage_ok {} | invalid {} | gaps {} | limited {} | stale {} | open {} | integrity {:?} | scan {}",
             h.sources,
             h.readable,
             h.storage_ok,
@@ -95,10 +103,11 @@ pub(super) fn status(json: bool) -> io::Result<u8> {
             h.limited,
             h.stale,
             h.unacknowledged,
-            h.integrity
+            h.integrity,
+            info["state"].as_str().unwrap_or("unavailable")
         );
     }
-    Ok(if h.healthy() { 0 } else { 2 })
+    Ok(if ok { 0 } else { 2 })
 }
 #[test]
 fn foreign_uid_denied() {

@@ -2,7 +2,7 @@
 set -eu
 case "${1:-smoke}" in
   proxy) set -- proxy --ro-bind "${NGINX:-$PWD/.local/nginx/usr/sbin/nginx}" /nginx ;;
-  smoke|matrix|idle|detection|hardening|metrics) set -- "${1:-smoke}" ;;
+  smoke|matrix|idle|detection|hardening|metrics|pressure|auth|soak) set -- "${1:-smoke}" ;;
   *) exit 2 ;;
 esac
 suite=$1

@@ -17,7 +17,7 @@ pub enum Signal {
         v: u8,
         at: u64,
         peer: IpAddr,
-        account: u16,
+        account: u64,
         success: bool,
     },
     Listener {
@@ -43,7 +43,7 @@ pub enum Signal {
         ms: u32,
     },
 }
-fn valid(ip: IpAddr) -> bool {
+pub(super) fn valid(ip: IpAddr) -> bool {
     let ip = ip.to_canonical();
     !ip.is_unspecified() && !ip.is_multicast() && !ip.is_loopback()
 }
@@ -103,7 +103,7 @@ impl Signal {
                 v,
                 at,
                 if success { 1 } else { 2 },
-                valid(peer) && account != 0,
+                valid(peer) && (1..=65535).contains(&account),
             ),
             Self::Listener { v, at, port, .. } => (v, at, 5, port != 0),
             Self::Remote {
@@ -159,6 +159,7 @@ const fn rule(
     }
 }
 // Persisted by index. Append only, or explicitly migrate existing databases.
+pub const ROUTE_CAPACITY: usize = 2;
 pub const RULES: [Rule; 11] = [
     rule(
         "auth.fail.v1",
@@ -230,8 +231,8 @@ pub const RULES: [Rule; 11] = [
 
 #[derive(Clone, Copy, Hash, PartialEq, Eq)]
 enum Key {
-    Auth(u16, IpAddr),
-    Login(u16),
+    Auth(u64, IpAddr),
+    Login(u64),
     Port(u16),
     Remote(IpAddr, u16),
     Client(Route, IpAddr),
@@ -249,7 +250,11 @@ struct Bucket {
 
 #[derive(Default, Clone)]
 pub struct Engine {
-    keys: HashMap<Key, Bucket>,
+    // Hard partitions prevent attacker-controlled cardinality in one family
+    // from suppressing route-wide or unrelated critical observations.
+    keys: [HashMap<Key, Bucket>; 6],
+    pub client_drops: u64,
+    pub recent: std::collections::VecDeque<u64>,
     pub dropped: u64,
 }
 #[derive(Clone, Copy)]
@@ -261,14 +266,26 @@ pub struct Finding {
 
 impl Engine {
     pub fn clear(&mut self) {
-        self.keys.clear();
+        self.keys.iter_mut().for_each(HashMap::clear);
     }
     fn bucket(&mut self, key: Key, now: u64, ttl: u64) -> Option<&mut Bucket> {
-        if self.keys.len() >= 512 && !self.keys.contains_key(&key) {
+        let (pool, limit) = match key {
+            Key::Total(_) => (0, ROUTE_CAPACITY),
+            Key::Client(..) => (1, 128),
+            Key::Auth(..) => (2, 128),
+            Key::Login(_) => (3, 64),
+            Key::Port(_) => (4, 64),
+            Key::Remote(..) => (5, 126),
+        };
+        let keys = &mut self.keys[pool];
+        if keys.len() >= limit && !keys.contains_key(&key) {
+            if matches!(key, Key::Client(..)) {
+                self.client_drops = self.client_drops.saturating_add(1);
+            }
             self.dropped = self.dropped.saturating_add(1);
             return None;
         }
-        let b = self.keys.entry(key).or_insert_with(|| Bucket {
+        let b = keys.entry(key).or_insert_with(|| Bucket {
             start: now,
             ..Bucket::default()
         });
@@ -281,14 +298,16 @@ impl Engine {
         Some(b)
     }
     pub fn age(&mut self, now: u64) {
-        self.keys.retain(|k, b| {
-            now.saturating_sub(b.start)
-                < match k {
-                    Key::Client(..) | Key::Total(_) => 10,
-                    Key::Login(_) | Key::Port(_) => 3600,
-                    _ => 60,
-                }
-        });
+        for keys in &mut self.keys {
+            keys.retain(|k, b| {
+                now.saturating_sub(b.start)
+                    < match k {
+                        Key::Client(..) | Key::Total(_) => 10,
+                        Key::Login(_) | Key::Port(_) => 3600,
+                        _ => 60,
+                    }
+            });
+        }
     }
     pub fn observe(&mut self, event: Signal, now: u64, cfg: &Config, out: &mut Vec<Finding>) {
         let mut hit = |rule, evidence, scope| {
@@ -414,7 +433,7 @@ mod tests {
         }
         assert_eq!(out.len(), 1);
         engine.age(119);
-        assert!(engine.keys.is_empty());
+        assert!(engine.keys.iter().all(HashMap::is_empty));
     }
     #[test]
     fn stale_health_is_never_green() {

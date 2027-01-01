@@ -57,19 +57,19 @@ fn fingerprint() -> io::Result<Vec<u8>> {
 }
 pub fn baseline() -> io::Result<()> {
     let bytes = fingerprint()?;
-    let mut temp = File::create_new(".baseline-new")?;
+    // Never create a named staging file. A crash before publication closes
+    // the anonymous inode. Link creation is atomic and cannot replace a name.
+    use rustix::fs::{AtFlags, CWD, Mode, OFlags, linkat, open};
+    use std::os::fd::AsRawFd;
+    let mut temp = File::from(open(
+        ".",
+        OFlags::TMPFILE | OFlags::WRONLY | OFlags::CLOEXEC,
+        Mode::from_raw_mode(0o600),
+    )?);
     temp.write_all(&bytes)?;
     temp.sync_all()?;
-    rustix::fs::renameat_with(
-        rustix::fs::CWD,
-        ".baseline-new",
-        rustix::fs::CWD,
-        "baseline.bin",
-        rustix::fs::RenameFlags::NOREPLACE,
-    )
-    .inspect_err(|_| {
-        let _ = fs::remove_file(".baseline-new");
-    })?;
+    let path = format!("/proc/self/fd/{}", temp.as_raw_fd());
+    linkat(CWD, path, CWD, "baseline.bin", AtFlags::SYMLINK_FOLLOW)?;
     File::open(".")?.sync_all()
 }
 pub fn check() -> State {

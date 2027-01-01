@@ -126,6 +126,8 @@ impl Store {
             cfg.integrity,
             cfg.producer_uid.is_some(),
             cfg.source.is_some(),
+            cfg.journal(),
+            cfg.scanner,
         ];
         let bits = flags
             .iter()
@@ -154,7 +156,7 @@ impl Store {
             self.file_state = state;
         }
         h.integrity = self.file_state;
-        h.rules_active = cfg.normalized() && !h.clock_jump;
+        h.rules_active = (cfg.normalized() || cfg.journal()) && !h.clock_jump;
         self.engine.age(self.started.elapsed().as_secs());
         let batch = if h.sources == 1 {
             match intake::collect(self.cursor, cfg, now) {
@@ -212,7 +214,17 @@ impl Store {
                 engine.clear();
             }
             if h.rules_active {
-                for event in b.signals {
+                for (i, event) in b.signals.into_iter().enumerate() {
+                    if let Some(id) = b.journal_ids.get(i) {
+                        if engine.recent.contains(id) {
+                            next.repeated_cursors = next.repeated_cursors.saturating_add(1);
+                            continue;
+                        }
+                        if engine.recent.len() == 256 {
+                            engine.recent.pop_front();
+                        }
+                        engine.recent.push_back(*id);
+                    }
                     engine.observe(event, self.started.elapsed().as_secs(), cfg, &mut hits);
                 }
             }
@@ -257,7 +269,10 @@ impl Store {
             tx.query_row("SELECT count(*),max(received) FROM events", [], |r| {
                 Ok((r.get(0)?, r.get(1)?))
             })?;
-        for hit in hits {
+        for mut hit in hits {
+            if cfg.journal() && hit.rule <= 2 {
+                hit.scope = 3;
+            }
             let modified = tx.execute(
                 "UPDATE alerts SET last=?,hits=hits+1,evidence=?
              WHERE rule=? AND scope=? AND ack=0 AND first BETWEEN ? AND ?",
@@ -285,6 +300,7 @@ impl Store {
         next.unacknowledged =
             tx.query_row("SELECT count(*) FROM alerts WHERE ack=0", [], |r| r.get(0))?;
         next.dropped_keys = engine.dropped;
+        next.client_drops = engine.client_drops;
         tx.commit()?;
         self.engine = engine;
         self.file_dirty = false;
@@ -359,16 +375,26 @@ pub fn report(history: bool) -> Result<()> {
             let scope = match row.get::<_, u8>(2)? {
                 1 => "login",
                 2 => "api",
+                3 => "ssh",
                 _ => "host",
             };
             let source = if index == 9 {
                 "watched.bin"
+            } else if scope == "ssh" {
+                "journal"
             } else {
                 "normalized"
             };
             out.push(serde_json::json!({
                 "id":row.get::<_,u64>(0)?,
                 "rule":rule,
+                "next":match index{
+                    0..=2=>"Check the account owner and correlate with authorized login history.",
+                    3=>"Confirm the intended listener address and service configuration.",
+                    4=>"Verify the service access policy and recent connection denials.",
+                    9=>"Review the change offline against an independent known-good copy.",
+                    _=>"Check route capacity, client attribution and shared addresses before considering any limit."
+                },
                 "scope":scope,
                 "first":row.get::<_,u64>(3)?,
                 "last":row.get::<_,u64>(4)?,
@@ -411,6 +437,7 @@ mod tests {
             },
             codes: vec![2],
             signals: vec![],
+            journal_ids: vec![],
             invalid: 0,
             gap: false,
             pending: 0,

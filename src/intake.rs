@@ -59,6 +59,7 @@ pub struct Batch {
     pub cursor: Cursor,
     pub codes: Vec<u8>,
     pub signals: Vec<rules::Signal>,
+    pub journal_ids: Vec<u64>,
     pub invalid: u64,
     pub gap: bool,
     pub pending: u64,
@@ -144,6 +145,7 @@ pub(super) fn parse_batch(cursor: Cursor, mut data: &[u8], cfg: &Config, now: u6
         cursor,
         codes: Vec::with_capacity(BATCH),
         signals: Vec::new(),
+        journal_ids: Vec::new(),
         invalid: 0,
         gap: false,
         pending: 0,
@@ -159,7 +161,18 @@ pub(super) fn parse_batch(cursor: Cursor, mut data: &[u8], cfg: &Config, now: u6
             return b;
         };
         if !b.cursor.skipping {
-            if cfg.normalized() {
+            if cfg.journal() {
+                let line = &data[..end];
+                if end <= LINE
+                    && let Some((code, signal, id)) = journal::decode(line, now)
+                {
+                    b.codes.push(code);
+                    b.signals.push(signal);
+                    b.journal_ids.push(id);
+                } else {
+                    b.invalid += 1;
+                }
+            } else if cfg.normalized() {
                 let line = &data[..end];
                 if end <= LINE
                     && line.first() == Some(&b'{')

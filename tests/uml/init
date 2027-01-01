@@ -34,4 +34,30 @@ echo PEER_BYTES=$(wc -c </tmp/result)
 kill -TERM $pid
 wait $pid
 echo STOP=$?
+mkdir /state/auth
+cd /state/auth
+chmod 700 .
+printf 'version=1\nsource="journal"\nproducer_uid=1002\nauth_threshold=3\n' > aevr.toml
+chown -R 1001:1001 .
+touch /tmp/export
+chown 1002:1002 /tmp/export
+setpriv --reuid=1001 --regid=1001 --clear-groups aevr serve </tmp/export &
+pid=$!
+sleep 1
+if [ -f /export ]; then
+  cat /export /export | writer sh -c 'cat >>/tmp/export'
+else
+for i in 1 2 3; do
+  printf '{"__CURSOR":"s=%s","__REALTIME_TIMESTAMP":"%s000000","__MONOTONIC_TIMESTAMP":"%s","_BOOT_ID":"11111111111111111111111111111111","_UID":"0","_SYSTEMD_UNIT":"ssh.service","_COMM":"sshd","MESSAGE":"Failed password for fixtureuser from 192.0.2.5 port 2172 ssh2"}\n' "$i" "$(date +%s)" "$i" | writer sh -c 'cat >>/tmp/export'
+done
+fi
+sleep 1
+if [ -f /export ]; then
+  owner aevr status --json | grep -q '"repeated_cursors":3' && echo REPLAY=ok
+fi
+owner aevr alerts > /tmp/output
+grep -q 'auth.fail.v1' /tmp/output && grep -q '"source":"journal"' /tmp/output && echo JOURNAL=ok
+if grep -aEq 'fixtureuser|192\.0\.2\.5' state.db /tmp/output; then echo LEAK; else echo REDACTED=ok; fi
+kill -TERM $pid
+wait $pid
 poweroff -f

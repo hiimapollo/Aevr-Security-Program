@@ -3,7 +3,9 @@
 mod intake;
 mod integrity;
 mod ipc;
+mod journal;
 mod rules;
+mod scanner;
 mod store;
 use rustix::process::{geteuid, getuid};
 use serde::{Deserialize, Serialize};
@@ -59,6 +61,10 @@ struct Config {
     integrity: bool,
     auth_threshold: Option<u32>,
     retention_hours: Option<u64>,
+    #[serde(default)]
+    scanner: bool,
+    scan_timeout: Option<u64>,
+    definition_hours: Option<u64>,
 }
 
 #[derive(Deserialize, PartialEq)]
@@ -67,14 +73,22 @@ enum Source {
     Fixture,
     #[serde(rename = "normalized")]
     Normalized,
+    #[serde(rename = "journal")]
+    Journal,
 }
 
 impl Config {
+    fn av_age(&self) -> u64 {
+        self.definition_hours.unwrap_or(72)
+    }
     fn threshold(&self) -> u32 {
         self.auth_threshold.unwrap_or(5)
     }
     fn normalized(&self) -> bool {
         matches!(self.source, Some(Source::Normalized))
+    }
+    fn journal(&self) -> bool {
+        matches!(self.source, Some(Source::Journal))
     }
     fn retention(&self) -> u64 {
         self.retention_hours.unwrap_or(24) * 3600
@@ -94,6 +108,7 @@ fn config() -> io::Result<Config> {
     }
     let cfg: Config = toml::from_str(input).map_err(|_| io::ErrorKind::InvalidData)?;
     require(cfg.version == 1)?;
+    require(!cfg.journal() || cfg.producer_uid.is_some())?;
     if let Some(uid) = cfg.producer_uid {
         require(cfg.source.is_some() && uid > 0 && uid != geteuid().as_raw() && uid != u32::MAX)?;
     }
@@ -102,13 +117,20 @@ fn config() -> io::Result<Config> {
             && (3..=20).contains(&cfg.threshold()),
     )?;
     require(
-        cfg.normalized() || !(cfg.direct || cfg.proxy.is_some() || cfg.auth_threshold.is_some()),
+        cfg.normalized()
+            || !(cfg.direct
+                || cfg.proxy.is_some()
+                || (!cfg.journal() && cfg.auth_threshold.is_some())),
     )?;
     if let Some(ip) = cfg.proxy {
         require(
             !cfg.direct && ip == ip.to_canonical() && !ip.is_multicast() && !ip.is_unspecified(),
         )?;
     }
+    require(
+        (1..=168).contains(&cfg.av_age()) && (1..=90).contains(&cfg.scan_timeout.unwrap_or(75)),
+    )?;
+    require(cfg.scanner || (cfg.definition_hours.is_none() && cfg.scan_timeout.is_none()))?;
     Ok(cfg)
 }
 
@@ -116,10 +138,19 @@ fn config() -> io::Result<Config> {
 #[serde(deny_unknown_fields)]
 struct Health {
     sources: u8,
+    scanner_enabled: bool,
+    definition_hours: u64,
     normalized: bool,
     handoff: bool,
     unacknowledged: u64,
     dropped_keys: u64,
+    client_drops: u64,
+    repeated_cursors: u64,
+    route_capacity: usize,
+    journal: bool,
+    attribution: bool,
+    last_input_ms: Option<u64>,
+    input_idle: bool,
     integrity: integrity::State,
     rules_active: bool,
     restart_required: bool,
@@ -143,7 +174,7 @@ struct Health {
 }
 impl Health {
     fn healthy(&self) -> bool {
-        (self.sources == 1 || self.integrity != integrity::State::Off)
+        (self.sources == 1 || self.scanner_enabled || self.integrity != integrity::State::Off)
             && !self.restart_required
             && self.dropped_keys == 0
             && self.integrity.covered()
@@ -189,8 +220,13 @@ fn serve(dir: File, cfg: Config) -> io::Result<()> {
         Err(e) => return Err(e),
     }
     let mut health = Health {
+        scanner_enabled: cfg.scanner,
+        definition_hours: cfg.av_age(),
         sources: u8::from(cfg.source.is_some()),
         normalized: cfg.normalized(),
+        journal: cfg.journal(),
+        route_capacity: rules::ROUTE_CAPACITY,
+        attribution: cfg.direct || cfg.proxy.is_some(),
         handoff: cfg.producer_uid.is_some(),
         ..Health::default()
     };
@@ -226,6 +262,7 @@ fn serve(dir: File, cfg: Config) -> io::Result<()> {
         }
         while !stop.load(Ordering::Relaxed) {
             let accessible = health.readable;
+            let accepted = health.accepted;
             let wall = std::time::SystemTime::now();
             health.clock_jump |= wall.duration_since(previous).map_or(true, |d| {
                 d.abs_diff(last.elapsed()) > Duration::from_secs(5)
@@ -257,6 +294,14 @@ fn serve(dir: File, cfg: Config) -> io::Result<()> {
                 health.interruptions = health.interruptions.saturating_add(1);
             }
             health.uptime_ms = started.elapsed().as_millis() as u64;
+            if health.accepted > accepted {
+                health.last_input_ms = Some(health.uptime_ms);
+            }
+            health.input_idle = health.sources != 0
+                && health
+                    .uptime_ms
+                    .saturating_sub(health.last_input_ms.unwrap_or(0))
+                    > 60_000;
             if health.readable {
                 health.last_poll_ms = Some(health.uptime_ms);
             }
@@ -306,12 +351,16 @@ fn run() -> Result<u8, (u8, &'static str)> {
             serve(dir, config().map_err(|_| invalid)?).map_err(|_| unavailable)?;
             Ok(0)
         }
+        [a] if a == "scan" || a == "scan-status" => {
+            scanner::run(&config().map_err(|_| invalid)?, a == "scan").map_err(|_| unavailable)
+        }
         [a] if a == "rules" => {
             let cfg = config().map_err(|_| invalid)?;
             println!(
                 "{}",
                 serde_json::json!({
-                    "rules":rules::RULES,
+                    "catalog":"2.1.0","rules":rules::RULES,
+                    "journal":cfg.journal(),"scanner":cfg.scanner,
                     "auth_threshold":cfg.threshold(),
                     "normalized":cfg.normalized(),
                     "integrity":cfg.integrity,
@@ -350,7 +399,7 @@ fn run() -> Result<u8, (u8, &'static str)> {
         [a, b] if a == "status" && b == "--json" => ipc::status(true).map_err(|_| unavailable),
         _ => Err((
             4,
-            "usage: aevr check | serve | status [--json] | rules | baseline | alerts | audit | ack ID",
+            "usage: aevr check | scan | scan-status | serve | status [--json] | rules | baseline | alerts | audit | ack ID",
         )),
     }
 }
