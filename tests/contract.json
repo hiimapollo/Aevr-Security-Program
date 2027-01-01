@@ -1,0 +1,1 @@
+{"version":1,"method":"POST","host":"gateway.test","path":"/api","max_bytes":256,"max_units":100,"costly_from":50,"flag_priority":true}

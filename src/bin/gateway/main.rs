@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 //! Explicit lab-only gateway. No IP sockets, resolver, remote administration or background service.
+mod api;
 mod http;
 mod policy;
 mod profile;
@@ -52,6 +53,10 @@ struct Config {
     allow: Vec<IpAddr>,
     #[serde(default)]
     lab_enforcement: bool,
+    #[serde(default)]
+    api_profile: bool,
+    #[serde(skip)]
+    contract: Option<api::Contract>,
 }
 
 fn private(m: &fs::Metadata, mode: u32) -> bool {
@@ -81,7 +86,7 @@ fn config() -> io::Result<Config> {
                 .all(|b| b.is_ascii_lowercase() || b == b'_'),
         )?;
     }
-    let c: Config = toml::from_str(&input).map_err(|_| io::ErrorKind::InvalidData)?;
+    let mut c: Config = toml::from_str(&input).map_err(|_| io::ErrorKind::InvalidData)?;
     require(c.version == 1 && c.origin == ORIGIN && c.allow.len() <= 16)?;
     require(
         c.trusted_proxy_uid
@@ -97,6 +102,9 @@ fn config() -> io::Result<Config> {
                 && !matches!(ip,IpAddr::V4(v) if v.is_broadcast())
                 && !c.allow[..i].contains(ip),
         )?;
+    }
+    if c.api_profile {
+        c.contract = Some(api::load()?);
     }
     Ok(c)
 }
@@ -175,9 +183,29 @@ impl Lab {
 
     fn process(&self, j: Job) {
         profile::HANDOFF.handoff(j.end);
-        let r = match http::receive(&j.s, self.cfg.trusted_proxy_uid.is_some(), j.end) {
+        let r = match http::receive(
+            &j.s,
+            self.cfg.trusted_proxy_uid.is_some(),
+            j.end,
+            self.cfg.contract.as_ref(),
+        ) {
             Ok(r) => r,
-            Err(code) => return self.complete(j, "none", deny("invalid", code), code, &[]),
+            Err(code) => {
+                return self.complete(
+                    j,
+                    "none",
+                    deny(
+                        if code == 404 {
+                            "unknown_route"
+                        } else {
+                            "invalid"
+                        },
+                        code,
+                    ),
+                    code,
+                    &[],
+                );
+            }
         };
         let d = profile::POLICY.measure(|| {
             self.policy
@@ -196,7 +224,7 @@ impl Lab {
     fn accept(&self, listener: &UnixListener) -> io::Result<()> {
         let stdin = io::stdin();
         let mut control = Vec::new();
-        let mut rng = File::open("/dev/urandom")?;
+        let mut rng = io::BufReader::with_capacity(256, File::open("/dev/urandom")?);
         loop {
             let mut fds = [
                 PollFd::new(&stdin, PollFlags::IN),
@@ -216,11 +244,37 @@ impl Lab {
                             return Ok(());
                         }
                         let origin_ok = origin().is_ok_and(|v| v == self.origin);
+                        let contract = self.cfg.contract.as_ref();
+                        let approval = line
+                            .strip_prefix("approve ")
+                            .and_then(|tail| tail.split_once(' '));
+                        let rewritten;
+                        let line = match (contract, approval) {
+                            (Some(p), Some((hash, ttl)))
+                                if hash == p.hash
+                                    && config().is_ok_and(|c| {
+                                        c.enabled
+                                            && c.lab_enforcement
+                                            && c.allow == self.cfg.allow
+                                            && c.trusted_proxy_uid == self.cfg.trusted_proxy_uid
+                                            && c.contract.is_some_and(|v| v.hash == p.hash)
+                                    }) =>
+                            {
+                                rewritten = format!("lease api {ttl}");
+                                &rewritten
+                            }
+                            (Some(_), _) if line.starts_with("lease api ") => "",
+                            _ => line,
+                        };
                         let mut out = self.policy.lock().unwrap().control(
                             line,
                             now(),
                             self.cfg.lab_enforcement && origin_ok,
                         );
+                        if let Some(contract) = contract {
+                            out["contract_sha256"] = contract.hash.clone().into();
+                            out["version"] = 1.into();
+                        }
                         if line == "status" {
                             #[cfg(feature = "gateway-profile")]
                             {
@@ -232,7 +286,7 @@ impl Lab {
                         }
                         writeln!(io::stdout(), "{out}")?;
                         control.clear();
-                    } else if control.len() < 65 {
+                    } else if control.len() < if self.cfg.api_profile { 96 } else { 65 } {
                         control.push(b);
                     }
                 }
@@ -250,12 +304,13 @@ impl Lab {
                     id: format!("{:032x}", u128::from_ne_bytes(bytes)),
                     end,
                 };
-                let mut p = self.policy.lock().unwrap();
-                match p.admit(j) {
+                // Publish the queue entry and reserve a waiter under the same lock.
+                // Release before notification so the woken worker can claim immediately.
+                let admission = self.policy.lock().unwrap().admit(j);
+                match admission {
                     Ok(Some(i)) => self.ready[i].notify_one(),
                     Ok(None) => (),
                     Err(j) => {
-                        drop(p);
                         self.complete(j, "none", deny("congested", 503), 503, &[]);
                     }
                 }
@@ -347,6 +402,11 @@ fn run() -> io::Result<()> {
     let c = config()?;
     let args: Vec<_> = std::env::args_os().skip(1).take(2).collect();
     match args.as_slice() {
+        [a] if a == "lint" || a == "replay" => c
+            .contract
+            .as_ref()
+            .ok_or(io::ErrorKind::InvalidInput)?
+            .tool(a == "replay"),
         [a] if a == "check" => {
             println!("configuration valid");
             Ok(())

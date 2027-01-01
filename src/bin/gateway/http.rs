@@ -7,6 +7,7 @@ pub struct Request {
     pub route: &'static str,
     pub client: Option<IpAddr>,
     pub wire: Vec<u8>,
+    pub assessment: api::Assessment,
 }
 
 fn remaining(end: Instant) -> io::Result<Duration> {
@@ -102,7 +103,11 @@ fn framing(data: &[u8]) -> Result<usize, u16> {
     Ok(size)
 }
 
-pub fn parse(data: &[u8], proxy: bool) -> Result<Request, u16> {
+#[cfg(test)]
+fn parse(data: &[u8], proxy: bool) -> Result<Request, u16> {
+    decode(data, proxy, None)
+}
+fn decode(data: &[u8], proxy: bool, contract: Option<&api::Contract>) -> Result<Request, u16> {
     let size = framing(data)?;
     let mut headers = [httparse::EMPTY_HEADER; 16];
     let mut req = httparse::Request::new(&mut headers);
@@ -120,6 +125,12 @@ pub fn parse(data: &[u8], proxy: bool) -> Result<Request, u16> {
         Some("POST") if route != "admin" => "POST",
         _ => return Err(405),
     };
+    let active = contract.filter(|_| route == "api");
+    if active.is_some() && method != "POST" {
+        return Err(405);
+    }
+    let mut json = false;
+    let mut subject = None;
     let body = &data[size..];
     let mut host = false;
     let mut length = false;
@@ -142,6 +153,20 @@ pub fn parse(data: &[u8], proxy: bool) -> Result<Request, u16> {
                 && h.value.eq_ignore_ascii_case(b"close") => {}
             key if key.eq_ignore_ascii_case("content-type")
                 && h.value == b"application/octet-stream" => {}
+            key if key.eq_ignore_ascii_case("content-type")
+                && active.is_some()
+                && h.value == b"application/json" =>
+            {
+                json = true
+            }
+            key if key.eq_ignore_ascii_case("x-lab-subject") && proxy && active.is_some() => {
+                let value = std::str::from_utf8(h.value).map_err(|_| 400u16)?;
+                let number = value.parse::<u32>().map_err(|_| 400u16)?;
+                if number == 0 || number.to_string() != value {
+                    return Err(400);
+                }
+                subject = Some(number);
+            }
             key if key.eq_ignore_ascii_case("x-forwarded-for") && proxy => {
                 let ip = std::str::from_utf8(h.value)
                     .ok()
@@ -167,20 +192,40 @@ pub fn parse(data: &[u8], proxy: bool) -> Result<Request, u16> {
     {
         return Err(400);
     }
+    let mut assessment = if let Some(p) = active {
+        if !json {
+            return Err(415);
+        }
+        p.inspect(body)?
+    } else {
+        api::Assessment::default()
+    };
+    assessment.subject = subject;
+    let media = if json {
+        "application/json"
+    } else {
+        "application/octet-stream"
+    };
     let mut wire = Vec::with_capacity(160 + body.len());
-    write!(&mut wire,"{method} /{route} HTTP/1.1\r\nHost: origin.test\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",body.len()).expect("writing to Vec");
+    write!(&mut wire,"{method} /{route} HTTP/1.1\r\nHost: origin.test\r\nContent-Type: {media}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",body.len()).expect("writing to Vec");
     wire.extend_from_slice(body);
     Ok(Request {
         route,
         client,
         wire,
+        assessment,
     })
 }
 
-pub fn receive(s: &UnixStream, proxy: bool, end: Instant) -> Result<Request, u16> {
+pub fn receive(
+    s: &UnixStream,
+    proxy: bool,
+    end: Instant,
+    contract: Option<&api::Contract>,
+) -> Result<Request, u16> {
     let mut buf = [0; 8193];
     let raw = profile::INPUT.measure(|| read(s, end, &mut buf))?;
-    profile::PARSE.measure(|| parse(raw, proxy))
+    profile::PARSE.measure(|| decode(raw, proxy, contract))
 }
 
 fn response(data: &[u8]) -> Option<(u16, &[u8])> {
@@ -262,6 +307,8 @@ pub fn reply(s: &UnixStream, code: u16, body: &[u8], id: &str) -> bool {
         405 => "Method Not Allowed",
         408 => "Request Timeout",
         413 => "Content Too Large",
+        415 => "Unsupported Media Type",
+        422 => "Unprocessable Content",
         429 => "Too Many Requests",
         431 => "Request Header Fields Too Large",
         502 => "Bad Gateway",
@@ -354,6 +401,6 @@ mod boundary {
         peer.write_all(b"GET /login HTTP/1.1\r\nHost: gateway.test\r\n\r\n")
             .unwrap();
         peer.shutdown(Shutdown::Write).unwrap();
-        assert!(matches!(receive(&s, false, Instant::now()), Err(408)));
+        assert!(matches!(receive(&s, false, Instant::now(), None), Err(408)));
     }
 }

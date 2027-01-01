@@ -11,6 +11,8 @@ struct Bucket {
     last: u64,
 }
 
+type Client = (Option<IpAddr>, Option<u32>);
+
 struct Window {
     route: &'static str,
     end: u64,
@@ -44,7 +46,7 @@ pub struct Policy {
     pending: VecDeque<Job>,
     pub waiting: [bool; WORKERS],
     pub stopping: bool,
-    buckets: [HashMap<Option<IpAddr>, Bucket>; 2],
+    buckets: [HashMap<Client, Bucket>; 2],
     preview: Option<Window>,
     lease: Option<Window>,
     failures: u32,
@@ -60,6 +62,9 @@ pub struct Policy {
     pressure: u64,
     congested: u64,
     invalid: u64,
+    unknown: u64,
+    matches: u64,
+    expensive: u64,
     origin_errors: u64,
     last_origin_success: Option<u64>,
     delivery_errors: u64,
@@ -189,7 +194,8 @@ impl Policy {
           "preview_incomplete":self.preview.as_ref().map(|p|p.incomplete),
           "completed":self.completed,"origin_attempts":self.forwarded,"would_limit":self.limited,
           "blocked":self.blocked,"key_pressure":self.pressure,"congested":self.congested,
-          "invalid":self.invalid,"origin_errors":self.origin_errors,"delivery_errors":self.delivery_errors,
+          "invalid":self.invalid,"unknown_routes":self.unknown,"contract_matches":self.matches,"expensive":self.expensive,
+          "behavior":if self.limited>0{"budget_exceeded"}else{"unknown"},"bot_confidence":"unknown","origin_errors":self.origin_errors,"delivery_errors":self.delivery_errors,
           "queued":self.pending.len(),"outstanding":self.pending.len()+self.active as usize,
           "active":self.active,"peak":self.peak,"keys":self.buckets.each_ref().map(HashMap::len),
           "circuit":if self.open_until>now{"open"}else if self.open_until>0{"probe"}else{"closed"},
@@ -205,8 +211,10 @@ impl Policy {
         } else {
             (1, 8000, 4)
         };
+        let key = (r.client, r.assessment.subject);
+        let cost = if r.assessment.costly { 4000 } else { 1000 };
         let map = &mut self.buckets[index];
-        if !map.contains_key(&r.client) && map.len() >= 128 {
+        if !map.contains_key(&key) && map.len() >= 128 {
             map.retain(|_, b| now.saturating_sub(b.last) < 10000);
             if map.len() >= 128 {
                 self.pressure += 1;
@@ -218,13 +226,13 @@ impl Policy {
                 return "key_pressure";
             }
         }
-        let b = map.entry(r.client).or_insert(Bucket {
+        let b = map.entry(key).or_insert(Bucket {
             credit: burst,
             last: now,
         });
         b.credit = (b.credit + now.saturating_sub(b.last).min(10000) * rate).min(burst);
         b.last = now;
-        if b.credit < 1000 {
+        if b.credit < cost {
             self.limited += 1;
             if let Some(p) = &mut self.preview
                 && p.route == r.route
@@ -233,7 +241,7 @@ impl Policy {
             }
             "would_limit"
         } else {
-            b.credit -= 1000;
+            b.credit -= cost;
             "within_budget"
         }
     }
@@ -242,7 +250,27 @@ impl Policy {
         self.expire(now);
         let mut reason = self.take(r, now, allow);
         let enforce = self.lease.as_ref().is_some_and(|l| l.route == r.route);
-        let reject = if enforce && reason == "would_limit" {
+        self.expensive += u64::from(r.assessment.costly);
+        if let Some(finding) = r.assessment.finding {
+            self.matches += 1;
+            if let Some(p) = &mut self.preview
+                && p.route == r.route
+                && reason != "would_limit"
+            {
+                p.affected += 1
+            }
+            if reason != "key_pressure" {
+                reason = finding;
+            }
+        }
+        let reject = if enforce && r.assessment.finding.is_some() {
+            self.blocked += 1;
+            Some(if r.assessment.finding == Some("body_budget") {
+                413
+            } else {
+                422
+            })
+        } else if enforce && reason == "would_limit" {
             self.blocked += 1;
             reason = "rate_limit";
             Some(429)
@@ -282,7 +310,10 @@ impl Policy {
         } else {
             self.active -= 1;
         }
-        if d.reason == "invalid" {
+        if d.reason == "unknown_route" {
+            self.unknown += 1;
+        }
+        if matches!(d.reason, "invalid" | "unknown_route") {
             self.invalid += 1;
         }
         if (code >= 500 || !delivered)
@@ -333,6 +364,7 @@ mod tests {
         http::Request {
             route: "login",
             client: None,
+            assessment: Default::default(),
             wire: Vec::new(),
         }
     }
@@ -394,6 +426,7 @@ mod admission {
         let r = http::Request {
             route: "api",
             client: None,
+            assessment: Default::default(),
             wire: vec![],
         };
         for _ in 0..9 {
@@ -453,6 +486,7 @@ mod admission {
         let r = http::Request {
             route: "api",
             client: None,
+            assessment: Default::default(),
             wire: vec![],
         };
         let d = p.decide(&r, 3, &[]);
