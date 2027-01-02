@@ -15,14 +15,14 @@ The [M2.1 preview](DEVELOPMENT.md) adds eleven local review rules and a separate
 | M6 · API defense and operator experience | [CLI and policy lab](API-LAB.md), recovery and installation | Accessibility, authorization and clean recovery |
 | M7 · Internal qualification | Long trials, security audit, provenance and signing | Independent evidence and explicit owner approval |
 
-See the [current decision gates and resource budgets](NEXT-MILESTONES.md). M4.1 is laboratory-only. [M5](M5-EVIDENCE.md) is authorized for independent lab review. Promotion remains blocked. [M6 internal evidence](M6-EVIDENCE.md) records the ongoing hold. [M6.1](M6-1-EVIDENCE.md) keeps the latency gate open. [M7 internal checks](M7-EVIDENCE.md) cover short trials, offline signing and staged recovery. [M8](M8-EVIDENCE.md) tests three private edge fixtures. [M8.1](M8-1-EVIDENCE.md) connects the TLS and origin checks for a fixed test operation. [M9](M9-EVIDENCE.md) tests private resilience. M10 awaits owner review.
+See the [current decision gates and resource budgets](NEXT-MILESTONES.md). M4.1 is laboratory-only. [M5](M5-EVIDENCE.md) is authorized for independent lab review. Promotion remains blocked. [M6 internal evidence](M6-EVIDENCE.md) records the ongoing hold. [M6.1](M6-1-EVIDENCE.md) keeps the latency gate open. [M7 internal checks](M7-EVIDENCE.md) cover short trials, offline signing and staged recovery. [M8](M8-EVIDENCE.md) tests three private edge fixtures. [M8.1](M8-1-EVIDENCE.md) connects the TLS and origin checks for a fixed test operation. [M9](M9-EVIDENCE.md) tests private resilience. [M10](M10-EVIDENCE.md) records an unsuccessful V1 qualification.
 
 ## Current work and next decision
 
 - **M2-A** accepts bounded normalized inputs. A curated SSH journal export is available. Qualify live collectors and listener adapters before advertising OS-level coverage.
 - **M2-B** observes routes and tests native NGINX behavior in isolation. Operator-approved production configuration, automatic expiry, rollback and independent availability checks are still required.
 - **M2-C** checks a single baseline. An [offline scanner](SCANNER.md) was tested on selected text files. Binary, archive and production scanner isolation gates remain open. No removal or quarantine.
-- **M2-D** provides CLI coverage, rule previews, redacted exports, audit and offline acknowledgement. Package inventory, incident resolution, purge and dashboard remain future work.
+- **M2-D** provides CLI coverage, rule previews, redacted exports, audit and offline acknowledgement. The host lab reads supplied inventory snapshots. Live inventory, incident resolution, purge and dashboard remain future work.
 
 [Device trust](PAIRING.md) is limited to an offline lab. The original temporary firewall helper proposal is deferred and requires independent review. No remote or privileged execution is authorized by this roadmap.
 

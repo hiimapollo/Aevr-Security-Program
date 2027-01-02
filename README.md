@@ -4,7 +4,7 @@
   <p><strong>Self-hosted server protection, with security and privacy built in from the start.</strong></p>
 
   <p>
-    <img alt="Development stage: M9 internal" src="https://img.shields.io/badge/stage-M9%20internal-4a78e5?style=flat-square" />
+    <img alt="Development stage: M10 internal" src="https://img.shields.io/badge/stage-M10%20internal-4a78e5?style=flat-square" />
     <img alt="Target platform: Linux" src="https://img.shields.io/badge/target-Linux-293649?style=flat-square" />
     <img alt="Deployment: self-hosted" src="https://img.shields.io/badge/deployment-self--hosted-293649?style=flat-square" />
     <img alt="Release: not available" src="https://img.shields.io/badge/release-not%20available-64748b?style=flat-square" />
@@ -14,6 +14,8 @@
 </div>
 
 > [!IMPORTANT]
+> **M10 · Internal qualification.** [Read the evidence and failed latency gate](docs/M10-EVIDENCE.md). The [recovery guide](docs/M10-RECOVERY.md) covers offline drift checks. V1 remains on hold.
+
 > **M9 · Private resilience.** [Review the adapter restart and paired replica checks](docs/M9-EVIDENCE.md). The release hold remains.
 
 > **M8.1 · Integrated private edge.** [Review the four-role path and measured performance](docs/M8-1-EVIDENCE.md). One certificate-authorized operation crosses a private TLS adapter, Rust gateway and isolated test origin. Release remains on hold.
@@ -119,7 +121,7 @@ Linux servers are the initial target. Debian 13 and Ubuntu 24.04 LTS are the fir
 | M8 | Origin isolation, shared budgets and private TLS | [Lab only](docs/M8-EDGE.md) |
 | M8.1 | Integrated guest and performance review | [Internal evidence](docs/M8-1-EVIDENCE.md) |
 | M9 | Private resilience | [Lab only](docs/M9-EVIDENCE.md) |
-| M10 | Conditional V1 review | [Future gates](docs/NEXT-MILESTONES.md) |
+| M10 | Conditional V1 review | [Held](docs/M10-EVIDENCE.md) |
 
 There is no announced release date. Each milestone must meet its verification criteria before being presented as complete. See the [full roadmap](docs/ROADMAP.md).
 

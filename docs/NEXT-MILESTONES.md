@@ -55,4 +55,6 @@ Exercise partition, restart, key rotation, identity revocation and stale policy 
 
 ## M10 · Conditional first V1 release target
 
+**Decision held.** [M10 internal results](M10-EVIDENCE.md) leave the frozen performance limit, memory investigation, external audit and packaging gates open. No public version or follow-on milestone is authorized by these results.
+
 Every fifth milestone gets an expanded review and evidence ledger. Plan more than 50 substantive changes for M10 only if justified by verified needs. Counts do not determine readiness. Reproduce earlier gates on all supported platforms, close the latency decision, complete independent security review, verify signed artifacts and rehearse recovery. Require license and release approval before distribution. A calendar target cannot override a failed gate.

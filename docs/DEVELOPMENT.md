@@ -1,4 +1,6 @@
-# M9 internal developer preview
+# M10 internal developer preview
+
+Start with [M10 evidence](M10-EVIDENCE.md) and [offline inspection](M10-RECOVERY.md). The milestone number does not change the package version. No deployment is approved.
 
 See [M9 private resilience](M9-EVIDENCE.md) for current guest commands and limits.
 
