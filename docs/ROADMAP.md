@@ -15,7 +15,7 @@ The [M2.1 preview](DEVELOPMENT.md) adds eleven local review rules and a separate
 | M6 · API defense and operator experience | [CLI and policy lab](API-LAB.md), recovery and installation | Accessibility, authorization and clean recovery |
 | M7 · Internal qualification | Long trials, security audit, provenance and signing | Independent evidence and explicit owner approval |
 
-See the [current decision gates and resource budgets](NEXT-MILESTONES.md). M4.1 is laboratory-only. [M5](M5-EVIDENCE.md) is authorized for independent lab review. Promotion remains blocked. [M6 internal evidence](M6-EVIDENCE.md) records the ongoing hold. [M6.1](M6-1-EVIDENCE.md) keeps the latency gate open. [M7 internal checks](M7-EVIDENCE.md) cover short trials, offline signing and staged recovery. [M8](M8-EVIDENCE.md) tests three private edge fixtures. [M8.1](M8-1-EVIDENCE.md) connects the TLS and origin checks for a fixed test operation. M9–M10 remain proposals.
+See the [current decision gates and resource budgets](NEXT-MILESTONES.md). M4.1 is laboratory-only. [M5](M5-EVIDENCE.md) is authorized for independent lab review. Promotion remains blocked. [M6 internal evidence](M6-EVIDENCE.md) records the ongoing hold. [M6.1](M6-1-EVIDENCE.md) keeps the latency gate open. [M7 internal checks](M7-EVIDENCE.md) cover short trials, offline signing and staged recovery. [M8](M8-EVIDENCE.md) tests three private edge fixtures. [M8.1](M8-1-EVIDENCE.md) connects the TLS and origin checks for a fixed test operation. [M9](M9-EVIDENCE.md) tests private resilience. M10 awaits owner review.
 
 ## Current work and next decision
 

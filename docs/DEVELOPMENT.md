@@ -1,4 +1,6 @@
-# M8.1 internal developer preview
+# M9 internal developer preview
+
+See [M9 private resilience](M9-EVIDENCE.md) for current guest commands and limits.
 
 See [the integrated guest and measurement commands](M8-1-EVIDENCE.md). Use only the outer test wrappers.
 

@@ -49,6 +49,8 @@ The [M8.1 guest](M8-1-EVIDENCE.md) adds a narrow integrated test. The release ho
 
 ## M9 · Resilience and independent assurance
 
+[Private M9 tests](M9-EVIDENCE.md) cover supervised restart and a two-replica simulation. Independent assurance remains open.
+
 Exercise partition, restart, key rotation, identity revocation and stale policy recovery across consenting isolated nodes. Require evidence of bounded resource use and zero unauthorized state transitions. Repeat independent review after fixes. No global network capacity claim.
 
 ## M10 · Conditional first V1 release target
