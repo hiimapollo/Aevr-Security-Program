@@ -55,7 +55,7 @@ def exchange(stream, expected, revoked, operation=b"A", hostname="gateway.test")
     return int(answer)
 
 
-def admitted(stream, clients, revoked, *, gateway_pid=None):
+def admitted(stream, clients, revoked, *, gateway_pid=None, authority=None):
     """The private fixture maps an approved leaf to a subject, never a supplied header."""
     if os.getuid() != 1000 or Path.cwd() != Path("/tmp/work"):
         raise PermissionError
@@ -74,10 +74,15 @@ def admitted(stream, clients, revoked, *, gateway_pid=None):
         if gateway_pid is None:
             front.connect("gateway.sock")
         else:
+            if authority is None or identity in revocations(*authority):
+                raise PermissionError
             front.connect("/bridge/gateway.sock")
             peer = struct.unpack("3i", front.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
             if gateway_pid <= 1 or peer != (gateway_pid, 1001, 1004):
                 raise PermissionError("wrong gateway")
+            # The TLS read and local connect can span a revocation or expiry.
+            if identity in revocations(*authority):
+                raise PermissionError
         front.sendall(msg)
         front.shutdown(socket.SHUT_WR)
         data = bytearray()
@@ -94,20 +99,37 @@ def admitted(stream, clients, revoked, *, gateway_pid=None):
             raise ValueError("invalid gateway reply")
         stream.sendall(code)
 
-def revocations(epoch, first, expires):
-    """Fixed guest policy. The independent floor and deadline come from init."""
-    path = "/revocations"
-    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
-    with os.fdopen(fd, "rb") as f:
-        import stat
-        m = os.fstat(fd)
-        if (not stat.S_ISREG(m.st_mode) or m.st_uid or m.st_nlink != 1
-                or m.st_mode & 0o777 != 0o444 or m.st_size > 128):
-            raise PermissionError
-        raw = f.read(129)
-    if epoch not in (1, 2) or time.monotonic_ns() >= expires:
+def snapshot(epoch, first, expires):
+    """Canonical bytes. The checksum is for damage detection, never authority."""
+    if (type(epoch) is not int or epoch not in (1,2)
+            or type(first) is not bytes or len(first) != 32
+            or type(expires) is not int or not 0 < expires < 2**64):
         raise PermissionError
     denied = first.hex() if epoch == 2 else "-"
-    if raw != f"v1 {epoch} {expires} {denied}\n".encode():
+    body = f"v2 {epoch} {expires} {denied}\n".encode()
+    return body + hashlib.sha256(body).hexdigest().encode() + b"\n"
+
+
+def revocations(epoch, first, expires):
+    """Reconstruct the entire grant from independent supervisor inputs."""
+    import stat
+    expected = snapshot(epoch, first, expires)
+    path = "/revocations"
+    def identity(m):
+        return (m.st_dev,m.st_ino,m.st_uid,m.st_mode,m.st_size,m.st_nlink,m.st_ctime_ns)
+    fd = os.open(path, os.O_PATH | os.O_NOFOLLOW)
+    try:
+        m = os.fstat(fd)
+        if (not stat.S_ISREG(m.st_mode) or m.st_uid or m.st_nlink != 1
+                or stat.S_IMODE(m.st_mode) != 0o444 or m.st_size != len(expected)):
+            raise PermissionError
+        with open(f"/proc/self/fd/{fd}", "rb") as f:
+            if (f.read(len(expected)+1) != expected
+                    or identity(os.fstat(f.fileno())) != identity(m)
+                    or identity(os.lstat(path)) != identity(m)):
+                raise PermissionError
+    finally:
+        os.close(fd)
+    if time.monotonic_ns() >= expires:
         raise PermissionError
     return {first} if epoch == 2 else set()

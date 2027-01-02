@@ -57,7 +57,12 @@ def project(result):
     require(all(count(health[k]) for k in ("sources", "gaps", "snapshot_age_ms", "unacknowledged")))
     require(health["sources"] <= 1 and type(health["readable"]) is bool
             and type(health["stale"]) is bool)
-    require(not health["stale"] or result.returncode == 2)
+    require(health["unacknowledged"] <= 128)
+    require(health["stale"] == (health["snapshot_age_ms"] > 1500))
+    require(not health["readable"] or (health["sources"] == 1 and not health["stale"]))
+    require(result.returncode == 2 or (not health["stale"] and not health["gaps"]
+            and (not health["sources"] or health["readable"])
+            and health["integrity"] != "unavailable"))
     return dict(at=int(time.time()), status=obj["status"], integrity=health["integrity"],
                 stale=health["stale"], sources=health["sources"], gaps=health["gaps"],
                 readable=health["readable"], age_ms=health["snapshot_age_ms"],
@@ -93,12 +98,65 @@ def observe():
         return dict(at=int(time.time()), status="unavailable")
 
 
+def validate_gateway(status):
+    # Only reviewed public fields may cross into an operator receipt.
+    counters = set(("ms completed origin_attempts would_limit blocked key_pressure congested "
+                    "invalid unknown_routes contract_matches expensive origin_errors delivery_errors "
+                    "queued outstanding active peak audit_evicted allow_count").split())
+    flags = set("lease_gate_enabled isolated_origin settings_current origin_identity_ok proxy_mode".split())
+    optional = {"last_origin_success_ms","remaining_ms","affected"}
+    required = counters | flags | optional | {"lease","preview","preview_incomplete","keys",
+                                             "circuit","mode","behavior","bot_confidence"}
+    require(set(status) in (required, required | {"contract_sha256","version"}))
+    if "version" in status:
+        require(count(status["version"]) and status["version"] == 1
+                and re.fullmatch("[a-f0-9]{64}",status["contract_sha256"]))
+    require(all(count(status[k]) for k in counters))
+    require(all(type(status[k]) is bool for k in flags))
+    require(all(status[k] is None or count(status[k]) for k in optional))
+    require(status["circuit"] in ("open","probe","closed") and status["bot_confidence"]=="unknown")
+    require(status["behavior"] in ("unknown","budget_exceeded"))
+    require(status["outstanding"] == status["active"] + status["queued"])
+    require(type(status["keys"]) is list and len(status["keys"]) == 2
+            and all(count(n) and n <= 128 for n in status["keys"]))
+    for k in ("lease","preview"):
+        require(status[k] in (None,"api","login"))
+    leased = status["lease"] is not None
+    require(status["mode"] == ("lease" if leased else "shadow"))
+    require(leased == (status["remaining_ms"] is not None))
+    if leased:
+        require(0 < status["remaining_ms"] <= 30000 and status["preview"] is None)
+    if status["preview"] is None:
+        require(status["preview_incomplete"] is None and status["affected"] is None)
+    else:
+        require(type(status["preview_incomplete"]) is bool and count(status["affected"]))
+
+
+def validate_audit(audit,status):
+    require(set(audit)=={"evicted","records"} and count(audit["evicted"])
+            and audit["evicted"] == status["audit_evicted"]
+            and type(audit["records"]) is list and len(audit["records"]) <= 64)
+    reasons = ("unknown_route invalid congested excluded key_pressure would_limit within_budget "
+               "route_budget shared_budget body_budget range priority rate_limit circuit_open").split()
+    for r in audit["records"]:
+        require(count(r["ms"]) and r["ms"] <= status["ms"])
+        if "event" in r:
+            require(set(r) <= {"ms","event","route","end_ms"})
+            require(r["event"] in ("leased","expired","preview","preview_ended","revoked","denied"))
+            require(r.get("route","") in ("","login","api"))
+            require(r.get("end_ms") is None or count(r["end_ms"]))
+        else:
+            require(set(r)=={"ms","id","route","reason","code","delivered"})
+            require(re.fullmatch("[a-f0-9]{32}",r["id"]) and type(r["delivered"]) is bool)
+            require(r["route"] in ("none","login","api","admin") and r["reason"] in reasons)
+            require(count(r["code"]) and 100 <= r["code"] <= 599)
+
+
 def snapshot(child):
     status = command(child, "snapshot")
     audit = status.pop("audit")
-    require(count(audit["evicted"]) and type(audit["records"]) is list
-            and len(audit["records"]) <= 64 and count(status["ms"]))
-    require(all(count(r["ms"]) and r["ms"] <= status["ms"] for r in audit["records"]))
+    validate_gateway(status)
+    validate_audit(audit,status)
     return dict(version=1, at=int(time.time()), gateway=status, audit=audit, host=observe(),
                 caveat="Sequential snapshots. Gateway ms use boot time. No causal inference.",
                 next="Review coverage gaps and legitimate matches before considering a lease.")
@@ -146,6 +204,7 @@ def supervise(directory, fd, writable):
             text = line[:-1].decode("ascii")
             if text == "status":
                 result = command(child, text)
+                validate_gateway(result)
             elif text in ("timeline", "export"):
                 result = snapshot(child)
                 if text == "export":
@@ -154,6 +213,8 @@ def supervise(directory, fd, writable):
             elif writable and (text in ("preview api", "revoke") or
                                re.fullmatch(r"approve [a-f0-9]{64} ([1-9]|[12][0-9]|30)", text)):
                 result = command(child, text)
+                require(result.get("result") in ("preview","denied","leased","revoked"))
+                result = {"result":result["result"]}
             else:
                 result = {"result": "denied"}
             print(json.dumps(result), flush=True)

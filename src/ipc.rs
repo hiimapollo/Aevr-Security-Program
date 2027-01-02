@@ -105,6 +105,22 @@ pub(super) fn status(json: bool) -> io::Result<u8> {
             && h.last_poll_ms.is_none_or(|t| t <= h.uptime_ms)
             && h.last_input_ms.is_none_or(|t| t <= h.uptime_ms)
             && !(h.normalized && h.journal)
+            && (!h.journal || h.handoff)
+            && (!h.attribution || h.normalized)
+            && (h.sources == 1
+                || !(h.normalized || h.journal || h.handoff || h.input_idle || h.source_oversize))
+            && (!h.clock_jump || h.restart_required)
+            && (!h.readable
+                || (!h.restart_required
+                    && !h.low_space
+                    && !h.source_oversize
+                    && h.last_poll_ms.is_some()))
+            && h.pending_bytes.is_none_or(|n| h.readable && n <= 16777216)
+            && (!h.stale
+                || matches!(
+                    h.integrity,
+                    integrity::State::Off | integrity::State::Unavailable
+                ))
             && (!h.rules_active || (h.readable && (h.journal || h.normalized)))
             && (!h.readable || (h.sources == 1 && h.storage_ok && !h.stale)),
     )?;

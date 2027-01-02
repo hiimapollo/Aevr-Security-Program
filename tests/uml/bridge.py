@@ -59,8 +59,12 @@ def endpoint(server):
                             result="policy"
                             ctrl.send(result.encode())
                             continue
+                        if setting=="barrier":
+                            ctrl.send(b"validated")
+                            assert ctrl.recv(16)==b"resume"
                         adapter["admitted"](tls,{pins["first"]:1,pins["second"]:2},revoked,
-                                            gateway_pid=int(Path("/gateway.pid").read_text()))
+                                            gateway_pid=int(Path("/gateway.pid").read_text()),
+                                            authority=(epoch,pins["first"],deadline))
                         result="sent"
                     else:
                         if setting=="retire":
@@ -103,8 +107,14 @@ def publish(raw):
 
 
 def policy(version,until):
-    first=pin(ssl.PEM_cert_to_DER_cert(Path("/first.crt").read_text())).hex()
-    return f"v1 {version} {until} {first if version==2 else '-'}\n".encode()
+    first=pin(ssl.PEM_cert_to_DER_cert(Path("/first.crt").read_text()))
+    return adapter["snapshot"](version,first,until)
+
+
+def restore(candidate):
+    if candidate != policy(epoch,deadline):
+        raise PermissionError
+    publish(candidate)
 
 python=["/usr/bin/python3.13","-I","-B","-S","/bridge.py"]
 
@@ -233,6 +243,10 @@ def visit(client="second",server="old",setting="normal",expect=None,code="200",f
     with left,right:
         socket.send_fds(front,[f"{server} {setting} {epoch} {deadline}".encode()],[left.fileno()])
         socket.send_fds(back,[(client+" "+(expect or server)).encode()],[right.fileno()])
+    if setting=="barrier":
+        assert front.recv(32)==b"validated"
+        publish(policy(2,deadline+1))
+        front.send(b"resume")
     got=back.recv(32).decode()
     state=front.recv(32).decode()
     us=(time.monotonic_ns()-t)/1000
@@ -353,10 +367,51 @@ def check():
     visit(server="new",failure=invalid)
     print("M905 expired policy denies")
     deadline=saved
+    publish(good[:-2]+(b"a" if good[-2:-1]!=b"a" else b"b")+b"\n")
+    visit(server="new",failure=invalid)
+    print("X47 snapshot checksum mismatch")
+    other=adapter["snapshot"](2,bytes(32),deadline)
+    publish(other)
+    visit("first","new",failure=invalid)
+    print("X48 checksummed but unauthorized leaf")
     publish(good)
+    os.chmod("/revocations",0o644)
+    visit(server="new",failure=invalid)
+    print("X49 writable policy denied")
+    publish(good)
+    os.link("/revocations","/alias")
+    visit(server="new",failure=invalid)
+    Path("/alias").unlink()
+    print("X50 aliased policy denied")
+    os.rename("/revocations","/approved")
+    os.symlink("/approved","/revocations")
+    visit(server="new",failure=invalid)
+    print("X51 indirect policy denied")
+    try:
+        restore(policy(1,deadline))
+        raise AssertionError("restored old epoch")
+    except PermissionError:
+        assert Path("/revocations").is_symlink()
+    print("X52 rollback blocked before replacement")
+    Path("/next").write_bytes(b"partial")
+    try:
+        restore(good)
+        raise AssertionError("overwrote pending file")
+    except FileExistsError:
+        assert Path("/next").read_bytes()==b"partial"
+    visit(server="new",failure=invalid)
+    print("X53 staging collision preserves evidence and denial")
+    Path("/next").unlink()
+    restore(Path("/approved").read_bytes())
     visit(server="new")
     assert control("status")["origin_attempts"]==2
     print("M906 restored authoritative policy and reconciled receipts")
+    completed=control("status")["completed"]
+    visit(server="new",setting="barrier",failure=("server","denied"))
+    after=control("status")
+    assert after["completed"]==completed and after["outstanding"]==0
+    restore(good)
+    print("X67 policy replacement during admission prevents forwarding")
     assert control("preview api")["result"]=="preview"
     for _ in range(12):
         visit(server="new")

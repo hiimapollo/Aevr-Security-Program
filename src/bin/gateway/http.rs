@@ -305,7 +305,13 @@ pub fn forward<'a>(req: &Request, lab: &Lab, buf: &'a mut Buffer) -> Result<(u16
     profile::VALIDATE.measure(|| response(data)).ok_or(502u16)
 }
 
-pub fn reply(s: &UnixStream, code: u16, body: &[u8], id: &str, edge: bool) -> bool {
+pub fn reply(
+    s: &UnixStream,
+    code: u16,
+    body: &[u8],
+    id: impl std::fmt::Display,
+    edge: bool,
+) -> bool {
     let reason = match code {
         200 => "OK",
         400 => "Bad Request",
@@ -400,7 +406,7 @@ mod tests {
     #[test]
     fn header_overflow_never_sends_a_prefix() {
         let (s, mut peer) = UnixStream::pair().unwrap();
-        assert!(!reply(&s, 200, b"ok", &"x".repeat(400), false));
+        assert!(!reply(&s, 200, b"ok", "x".repeat(400), false));
         s.shutdown(Shutdown::Write).unwrap();
         assert_eq!(peer.read(&mut [0]).unwrap(), 0);
     }

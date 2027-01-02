@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod inspection;
 mod intake;
 mod integrity;
 mod ipc;
@@ -131,7 +132,11 @@ fn config() -> io::Result<Config> {
     )?;
     if let Some(ip) = cfg.proxy {
         require(
-            !cfg.direct && ip == ip.to_canonical() && !ip.is_multicast() && !ip.is_unspecified(),
+            !cfg.direct
+                && ip == ip.to_canonical()
+                && !ip.is_multicast()
+                && !ip.is_unspecified()
+                && !matches!(ip,std::net::IpAddr::V4(v) if v.is_broadcast()),
         )?;
     }
     require(
@@ -354,6 +359,27 @@ fn run() -> Result<u8, (u8, &'static str)> {
     }
     let args: Vec<_> = std::env::args_os().skip(1).take(3).collect();
     match args.as_slice() {
+        [a] if a == "capabilities" => {
+            inspection::capabilities();
+            Ok(0)
+        }
+        [a, ..] if a == "inspect" => {
+            let expected = match args.as_slice() {
+                [_] => None,
+                [_, v] => Some(
+                    v.to_str()
+                        .filter(|s| {
+                            s.len() == 64
+                                && s.bytes()
+                                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+                        })
+                        .ok_or(invalid)?,
+                ),
+                _ => return Err(invalid),
+            };
+            dir.try_lock().map_err(|_| unavailable)?;
+            inspection::inspect(expected).map_err(|_| unavailable)
+        }
         [a] if a == "check" => {
             config().map_err(|_| invalid)?;
             println!("configuration valid");
@@ -425,7 +451,7 @@ fn run() -> Result<u8, (u8, &'static str)> {
         [a, b] if a == "status" && b == "--json" => ipc::status(true).map_err(|_| unavailable),
         _ => Err((
             4,
-            "usage: aevr check | scan | scan-status | serve | status [--json] | rules | baseline | alerts | audit | ack ID",
+            "usage: aevr capabilities | inspect [receipt] | check | scan | scan-status | serve | status [--json] | rules | baseline | alerts | audit | ack ID",
         )),
     }
 }

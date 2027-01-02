@@ -262,6 +262,10 @@ def assess(doc, feed, now):
               or p["arch"] == "all"
               or re.sub(r"\+b[0-9]+$", "", p["version"]) != p["source_version"]):
             reason = "inconsistent_source"
+        elif "~bpo" in p["source_version"]:
+            reason = "backports_suite_unverified"
+        elif "ubuntu" in p["source_version"].lower():
+            reason = "foreign_revision"
         if reason:
             items.append(dict(index=i, state="unknown", reason=reason))
             continue

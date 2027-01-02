@@ -208,7 +208,7 @@ fn origin(path: &str) -> io::Result<(u64, u64)> {
 
 struct Job {
     s: UnixStream,
-    id: String,
+    id: u128,
     end: Instant,
 }
 struct Lab {
@@ -245,8 +245,15 @@ impl Lab {
     }
 
     fn complete(&self, j: Job, route: &'static str, d: Decision, code: u16, body: &[u8]) {
-        let written =
-            profile::REPLY.measure(|| http::reply(&j.s, code, body, &j.id, self.cfg.edge_budgets));
+        let written = profile::REPLY.measure(|| {
+            http::reply(
+                &j.s,
+                code,
+                body,
+                format_args!("{:032x}", j.id),
+                self.cfg.edge_budgets,
+            )
+        });
         // Only the local half-close runs under the lock. Never hold it for
         // socket reads, writes or upstream work. A client observing EOF can
         // issue a control request without racing an unfinished audit update.
@@ -418,7 +425,7 @@ impl Lab {
                 rng.read_exact(&mut bytes)?;
                 let j = Job {
                     s,
-                    id: format!("{:032x}", u128::from_ne_bytes(bytes)),
+                    id: u128::from_ne_bytes(bytes),
                     end,
                 };
                 // Publish the queue entry and reserve a waiter under the same lock.

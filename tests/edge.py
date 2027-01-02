@@ -357,6 +357,33 @@ def nodes():
     replicas["new"].expires = time.monotonic()-1
     assert read_status("new",5)==b"D"
     print("N08 stale policy fails closed")
+    peer = pins["first"]
+    for key,epoch,ttl,label in [
+            (peer[:-1],7,30,"X54 truncated identity"),
+            (peer,True,30,"X55 boolean epoch"),
+            (peer,2**32,30,"X56 unencodable epoch"),
+            (peer,7,float("nan"),"X57 indeterminate validity"),
+            (peer,7,3600,"X58 excessive lifetime")]:
+        try:
+            lab["Replica"](key,epoch,time.monotonic()+ttl)
+        except ValueError:
+            print(label)
+        else:
+            raise AssertionError(label)
+    replicas["new"]=lab["Replica"](peer,8,time.monotonic()+30)
+    assert read_status("new",1)==b"D"
+    assert read_status("new",1,epoch=8)==b"Y"
+    print("X59 replacement refuses prior generation and admits fresh sequence")
+    results=[]
+    def duplicate():
+        results.append(read_status("new",2,epoch=8))
+    workers=[threading.Thread(target=duplicate) for _ in range(2)]
+    for w in workers:
+        w.start()
+    for w in workers:
+        w.join(4)
+    assert sorted(results)==[b"D",b"Y"]
+    print("X60 duplicate reads consume one final grant")
 
 
 if sys.argv[1]=="nodes":

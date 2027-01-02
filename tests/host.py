@@ -161,6 +161,18 @@ print("MH40 unexpected binary name for a known source")
 doc["packages"][1]["name"] = "libssl3t64"
 assert assess()[1]["state"] == "at_or_above_fix"
 print("MH27 Debian tilde ordering")
+package = doc["packages"][1]
+for revision,reason,label in (
+        ("3.5.6-1~bpo13+1","backports_suite_unverified","X44 unverified backports suite"),
+        ("3.5.6-1ubuntu1","foreign_revision","X45 conflicting distribution revision")):
+    package["version"] = package["source_version"] = revision
+    assert assess()[1] == dict(index=1,state="unknown",reason=reason)
+    print(label)
+package["version"] = "3.5.6-1+b2"
+package["source_version"] = "3.5.6-1"
+assert assess()[1]["state"] == "at_or_above_fix"
+print("X46 known binary rebuild retains source mapping")
+package["version"] = "3.5.6-1"
 doc["release"] = "noble"
 assert all(i["state"] == "unknown" for i in assess())
 print("MH28 unsupported release")

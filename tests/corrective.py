@@ -65,6 +65,16 @@ health["gaps"] = 0
 health["other"] = "CANARY"
 assert "CANARY" not in str(project(0))
 print("C07 extra core fields discarded")
+for label,field,value in [
+        ("X31 open count exceeds retention","unacknowledged",129),
+        ("X32 contradictory freshness","snapshot_age_ms",1501),
+        ("X33 readable with no input","sources",0),
+        ("X34 healthy with coverage loss","gaps",1)]:
+    old=health[field]
+    health[field]=value
+    refused(project,0)
+    health[field]=old
+    print(label)
 
 
 class Origin(socketserver.BaseRequestHandler):
@@ -147,6 +157,24 @@ with socketserver.UnixStreamServer("origin.sock", Origin) as server:
         assert audit["evicted"] > 0 and len(audit["records"]) == 64
         assert all(event["ms"] <= summary["ms"] for event in audit["records"])
         print("C12 bounded snapshot with visible eviction and common clock")
+        projection = summary.copy()
+        projection.pop("audit")
+        validate = functions["validate_gateway"]
+        validate(projection)
+        refused(validate,dict(projection,extra="CANARY"))
+        print("X35 unexpected status payload")
+        refused(validate,dict(projection,mode="lease",lease=None))
+        print("X36 phantom lease")
+        refused(validate,dict(projection,outstanding=12345))
+        print("X37 contradictory queue accounting")
+        verify = functions["validate_audit"]
+        verify(audit,projection)
+        refused(verify,dict(audit,evicted=0),projection)
+        print("X38 inconsistent eviction count")
+        refused(verify,dict(audit,records=[dict(audit["records"][0],extra="CANARY")]),projection)
+        print("X39 private fields in receipt")
+        refused(verify,dict(audit,records=[dict(ms=0,event="CANARY")]),projection)
+        print("X40 unknown control event")
     with running(op, 3) as p:
         assert ask(p,"status")["mode"] == "shadow"
         Path("operator.lock").rename("old")

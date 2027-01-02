@@ -108,6 +108,18 @@ def bad_response(**fields):
         Path("status.sock").unlink()
 
 
+bad_response(journal=True, handoff=False)
+print("X25 journal requires separate producer")
+bad_response(attribution=True)
+print("X26 fixture cannot attribute clients")
+bad_response(clock_jump=True, restart_required=False)
+print("X27 clock discontinuity requires restart")
+bad_response(last_poll_ms=None)
+print("X28 readable without poll")
+bad_response(low_space=True)
+print("X29 storage pressure contradicts readable state")
+bad_response(pending_bytes=16777217)
+print("X30 backlog exceeds source cap")
 bad_response(scanner_enabled=True, definition_hours=2**64-1)
 print("L06 invalid definition age rejected before scan lookup")
 bad_response(last_poll_ms=valid["uptime_ms"]+1)

@@ -349,11 +349,19 @@ pub fn ack(id: u64, retention: u64) -> Result<()> {
     Ok(())
 }
 
+// Reject WAL databases before a read-only SQLite open could create shared state.
+fn rollback_header() -> io::Result<()> {
+    let mut header = [0; 20];
+    open_input("state.db")?.read_exact(&mut header)?;
+    require(&header == b"SQLite format 3\0\x10\x00\x01\x01")
+}
+
 pub fn report(history: bool) -> Result<()> {
     require(
         safe_state("state.db")? && !safe_state("state.db-wal")? && !safe_state("state.db-shm")?,
     )?;
     safe_state("state.db-journal")?;
+    rollback_header()?;
     let db = Connection::open_with_flags(
         "state.db",
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NOFOLLOW,
@@ -367,14 +375,7 @@ pub fn report(history: bool) -> Result<()> {
             db.prepare("SELECT at,uid,action,value FROM audit ORDER BY id DESC LIMIT 256")?;
         let mut rows = stmt.query([])?;
         while let Some(row) = rows.next()? {
-            let action = match row.get::<_, u8>(2)? {
-                0 => "startup_threshold",
-                1 => "decision_rule_index",
-                2 => "ack_alert_id",
-                3 => "retention_seconds",
-                4 => "coverage_flags",
-                _ => return Err(io::Error::other("audit").into()),
-            };
+            let action = action_name(row.get(2)?, row.get(3)?)?;
             out.push(serde_json::json!({"at":row.get::<_,u64>(0)?,"uid":row.get::<_,u32>(1)?,"action":action,"value":row.get::<_,u64>(3)?}));
         }
     } else {
@@ -433,6 +434,92 @@ pub fn report(history: bool) -> Result<()> {
     }
     println!("{}", serde_json::to_string(&out)?);
     Ok(())
+}
+fn action_name(action: u8, value: u64) -> io::Result<&'static str> {
+    match action {
+        0 if (3..=20).contains(&value) => Ok("startup_threshold"),
+        1 if value < rules::RULES.len() as u64 => Ok("decision_rule_index"),
+        2 if value > 0 => Ok("ack_alert_id"),
+        3 if (3600..=86400).contains(&value) && value.is_multiple_of(3600) => {
+            Ok("retention_seconds")
+        }
+        4 if value <= 255 => {
+            let normalized = value & 1 != 0;
+            let attribution = value & 6;
+            let handoff = value & 16 != 0;
+            let source = value & 32 != 0;
+            let journal = value & 64 != 0;
+            require(
+                (attribution == 0 || (normalized && attribution != 6))
+                    && (!journal || (handoff && !normalized))
+                    && (source || !(normalized || handoff || journal)),
+            )?;
+            Ok("coverage_flags")
+        }
+        _ => Err(io::Error::other("audit")),
+    }
+}
+
+pub fn inspect(retention: u64) -> Result<serde_json::Value> {
+    let identity_before = identity()?;
+    for path in ["state.db-wal", "state.db-shm", "state.db-journal"] {
+        require(!safe_state(path)?)?;
+    }
+    rollback_header()?;
+    let db = Connection::open_with_flags(
+        "state.db",
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+    )?;
+    db.busy_timeout(Duration::from_millis(100))?;
+    db.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; PRAGMA temp_store=MEMORY; PRAGMA cache_size=-512; BEGIN")?;
+    validate(&db)?;
+    let scalar = |sql: &str| db.query_row(sql, [], |r| r.get::<_, u64>(0));
+    require(scalar("PRAGMA page_size")? == 4096 && scalar("PRAGMA page_count")? <= 2048)?;
+    require(db.query_row("PRAGMA quick_check(1)", [], |r| r.get::<_, String>(0))? == "ok")?;
+    let events = scalar("SELECT count(*) FROM events")?;
+    let alerts = scalar("SELECT count(*) FROM alerts")?;
+    let audits = scalar("SELECT count(*) FROM audit")?;
+    require(events <= 4096 && alerts <= 128 && audits <= 256)?;
+    require(scalar("SELECT count(*) FROM events WHERE id<=0 OR received<0")? == 0)?;
+    require(
+        scalar(
+            "SELECT count(*) FROM position WHERE dev<0 OR ino<0 OR offset NOT BETWEEN 0 AND 16777216 OR invalid<0 OR gaps<0 OR accepted<0",
+        )? == 0,
+    )?;
+    require(events <= scalar("SELECT coalesce(max(accepted),0) FROM position")?)?;
+    require(
+        scalar(
+            "SELECT count(*) FROM alerts WHERE id<=0 OR first<0 OR last<first OR hits<=0 OR ack NOT IN(0,1) OR evidence NOT BETWEEN 0 AND 4294967295",
+        )? == 0,
+    )?;
+    for row in db
+        .prepare("SELECT rule,scope FROM alerts")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+    {
+        let (rule, scope) = row?;
+        check_scope(rule, scope)?;
+    }
+    require(
+        scalar(
+            "SELECT count(*) FROM audit WHERE id<=0 OR at<0 OR uid NOT BETWEEN 0 AND 4294967295",
+        )? == 0,
+    )?;
+    for row in db
+        .prepare("SELECT action,value FROM audit")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+    {
+        let (action, value) = row?;
+        action_name(action, value)?;
+    }
+    let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
+    let (expired,future):(u64,u64)=db.query_row("SELECT count(*) FILTER(WHERE t<?),count(*) FILTER(WHERE t>?) FROM (SELECT received AS t FROM events UNION ALL SELECT last FROM alerts UNION ALL SELECT at FROM audit)",params![now.saturating_sub(retention),now],|r|Ok((r.get(0)?,r.get(1)?)))?;
+    let open = scalar("SELECT count(*) FROM alerts WHERE ack=0")?;
+    let gaps = scalar("SELECT coalesce(max(gaps),0) FROM position")?;
+    let invalid = scalar("SELECT coalesce(max(invalid),0) FROM position")?;
+    require(identity_before == identity()?)?;
+    Ok(
+        serde_json::json!({"events":events,"alerts":alerts,"audit":audits,"open":open,"expired":expired,"future":future,"gaps":gaps,"invalid":invalid,"review":open>0||expired>0||future>0||gaps>0||invalid>0}),
+    )
 }
 #[cfg(test)]
 mod tests {

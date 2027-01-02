@@ -28,5 +28,7 @@ probe empty "$work/control"
 probe current "$work/control" current
 probe repeat "$work/control" repeat
 probe joined "$work/control" joined
+probe id "$work/control" id
+probe workers "$work/control" workers
 probe runner "$subject" --test-threads=1
 exit "$failed"

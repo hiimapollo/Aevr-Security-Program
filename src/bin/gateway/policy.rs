@@ -28,13 +28,18 @@ enum Event {
     Control(Value),
     Request {
         ms: u64,
-        id: String,
+        #[serde(serialize_with = "request_id")]
+        id: u128,
         route: &'static str,
         reason: &'static str,
         code: u16,
         delivered: bool,
     },
 }
+fn request_id<S: serde::Serializer>(id: &u128, serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.collect_str(&format_args!("{id:032x}"))
+}
+
 impl From<Value> for Event {
     fn from(value: Value) -> Self {
         Self::Control(value)
@@ -417,7 +422,7 @@ impl Policy {
     pub fn finish(
         &mut self,
         now: u64,
-        id: String,
+        id: u128,
         route: &'static str,
         d: &Decision,
         code: u16,
@@ -573,14 +578,14 @@ mod tests {
         let d = p.decide(&login(), 0, &[]);
         for code in [502, 502, 504, 200] {
             p.started();
-            p.finish(1, "fixture".into(), "login", &d, code, true);
+            p.finish(1, 1, "login", &d, code, true);
         }
         assert_eq!(p.decide(&login(), 1000, &[]).reason, "circuit_open");
         let probe = p.decide(&login(), 1001, &[]);
         assert!(probe.reject.is_none());
         assert_eq!(p.decide(&login(), 1001, &[]).reject, Some(503));
         p.started();
-        p.finish(1002, "fixture".into(), "login", &probe, 502, true);
+        p.finish(1002, 1, "login", &probe, 502, true);
         assert_eq!(p.decide(&login(), 1003, &[]).reason, "circuit_open");
     }
 }
@@ -593,7 +598,7 @@ mod admission {
         let (s, _peer) = UnixStream::pair().unwrap();
         Job {
             s,
-            id: n.to_string(),
+            id: n.into(),
             end: Instant::now() + INPUT_BUDGET,
         }
     }
@@ -644,10 +649,10 @@ mod admission {
         for i in 0..4 {
             assert!(p.admit(job(i)).is_ok());
         }
-        assert_eq!(p.admit(job(4)).unwrap_err().id, "4");
+        assert_eq!(p.admit(job(4)).unwrap_err().id, 4);
         p.stopping = true;
         for i in 0..4 {
-            assert_eq!(p.claim().unwrap().id, i.to_string());
+            assert_eq!(p.claim().unwrap().id, i as u128);
         }
         assert!(p.admit(job(5)).is_err());
         assert!(p.claim().is_none());
@@ -704,6 +709,6 @@ mod admission {
         assert_eq!(p.control("lease api 5", 2, true)["result"], "denied");
         let log = p.control("audit", 3, true);
         assert_eq!(log["records"][1]["delivered"], false);
-        assert_eq!(log["records"][1]["id"], "1");
+        assert_eq!(log["records"][1]["id"], "00000000000000000000000000000001");
     }
 }

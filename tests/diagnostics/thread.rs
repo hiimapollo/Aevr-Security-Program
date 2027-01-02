@@ -11,6 +11,18 @@ fn main() {
                 std::hint::black_box(std::thread::current());
             }
         }
+        Some("id") => {
+            std::hint::black_box(std::thread::current().id());
+        }
+        Some("workers") => {
+            for _ in 0..16 {
+                std::thread::spawn(|| {
+                    std::hint::black_box(std::thread::current());
+                })
+                .join()
+                .unwrap();
+            }
+        }
         Some("joined") => {
             std::thread::spawn(|| {
                 std::hint::black_box(std::thread::current());
