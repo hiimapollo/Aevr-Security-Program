@@ -12,7 +12,7 @@ def pin(der):
     return hashlib.sha256(der).digest()
 
 
-def context(server, identity, trust):
+def context(server, identity, trust, *, key_fd=None):
     client_lab = not server and os.getuid() == 1003 and Path.cwd() == Path("/client")
     if (not (client_lab or (os.getuid() == 1000 and Path.cwd() == Path("/tmp/work")))
             or identity not in (("old","new","expired") if server else ("first","second","other","past"))
@@ -22,7 +22,13 @@ def context(server, identity, trust):
     ctx = ssl.SSLContext(role)
     ctx.minimum_version = ctx.maximum_version = ssl.TLSVersion.TLSv1_3
     ctx.verify_mode = ssl.CERT_REQUIRED
-    ctx.load_cert_chain(identity + ".pem", identity + ".key")
+    if key_fd is None:
+        ctx.load_cert_chain(identity + ".pem", identity + ".key")
+    else:
+        m = os.fstat(key_fd)
+        if not server or m.st_uid != os.getuid() or m.st_nlink or m.st_mode & 0o777 != 0o400:
+            raise PermissionError
+        ctx.load_cert_chain("/"+identity+".crt", f"/proc/self/fd/{key_fd}")
     ctx.load_verify_locations(cadata=trust)
     if server:
         ctx.num_tickets = 0
@@ -87,3 +93,21 @@ def admitted(stream, clients, revoked, *, gateway_pid=None):
                 b"200", b"429", b"503", b"502", b"504"):
             raise ValueError("invalid gateway reply")
         stream.sendall(code)
+
+def revocations(epoch, first, expires):
+    """Fixed guest policy. The independent floor and deadline come from init."""
+    path = "/revocations"
+    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+    with os.fdopen(fd, "rb") as f:
+        import stat
+        m = os.fstat(fd)
+        if (not stat.S_ISREG(m.st_mode) or m.st_uid or m.st_nlink != 1
+                or m.st_mode & 0o777 != 0o444 or m.st_size > 128):
+            raise PermissionError
+        raw = f.read(129)
+    if epoch not in (1, 2) or time.monotonic_ns() >= expires:
+        raise PermissionError
+    denied = first.hex() if epoch == 2 else "-"
+    if raw != f"v1 {epoch} {expires} {denied}\n".encode():
+        raise PermissionError
+    return {first} if epoch == 2 else set()

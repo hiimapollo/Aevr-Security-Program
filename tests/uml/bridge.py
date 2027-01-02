@@ -28,18 +28,22 @@ def endpoint(server):
     peers = ("first","second","other","past") if server else ("old","new")
     trust = {n: Path("/"+n+".crt").read_text() for n in peers}
     pins = {n: pin(ssl.PEM_cert_to_DER_cert(raw)) for n,raw in trust.items()}
-    contexts = {n: adapter["context"](server,n,"".join(trust.values())) for n in names}
-    for n in names:
+    keys = list(map(int,sys.argv[3:]))
+    contexts = {n: adapter["context"](server,n,"".join(trust.values()),
+                key_fd=keys[i] if server else None) for i,n in enumerate(names)}
+    for fd in keys:
+        os.close(fd)
+    for n in (() if server else names):
         Path(n+".key").unlink()
         Path(n+".pem").unlink()
     revoked = set()
     ctrl.send(b"ready")
-    for _ in range(100):
+    for _ in range(120):
         data, fds, flags, _ = socket.recv_fds(ctrl,64,1)
         if data == b"stop" and not fds:
             return
         assert not flags and len(fds)==1
-        name, setting = data.decode().split()
+        name, setting, *policy = data.decode().split()
         result = "refused"
         with socket.socket(fileno=fds[0]) as sock:
             sock.settimeout(1)
@@ -48,8 +52,13 @@ def endpoint(server):
                         server_hostname=None if server else "gateway.test") as tls:
                     assert tls.version()=="TLSv1.3" and not tls.session_reused
                     if server:
-                        if setting=="revoke":
-                            revoked.add(pins["first"])
+                        epoch,deadline=map(int,policy)
+                        try:
+                            revoked=adapter["revocations"](epoch,pins["first"],deadline)
+                        except (OSError,ValueError):
+                            result="policy"
+                            ctrl.send(result.encode())
+                            continue
                         adapter["admitted"](tls,{pins["first"]:1,pins["second"]:2},revoked,
                                             gateway_pid=int(Path("/gateway.pid").read_text()))
                         result="sent"
@@ -74,6 +83,29 @@ if len(sys.argv)>1:
 
 assert os.getuid()==0 and os.getppid()==1
 children=[]
+custody=[]
+epoch=1
+deadline=time.monotonic_ns()+45_000_000_000
+
+
+def publish(raw):
+    with open("/next","xb") as f:
+        f.write(raw)
+        f.flush()
+        os.fchmod(f.fileno(),0o444)
+        os.fsync(f.fileno())
+    os.replace("/next","/revocations")
+    fd=os.open("/",os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def policy(version,until):
+    first=pin(ssl.PEM_cert_to_DER_cert(Path("/first.crt").read_text())).hex()
+    return f"v1 {version} {until} {first if version==2 else '-'}\n".encode()
+
 python=["/usr/bin/python3.13","-I","-B","-S","/bridge.py"]
 
 
@@ -119,6 +151,13 @@ def provision():
         pub=Path("/"+n+".crt")
         pub.write_bytes(Path(home+"/"+n+".pem").read_bytes())
         pub.chmod(0o444)
+        if server:
+            key=Path(home+"/"+n+".key")
+            key.chmod(0o400)
+            custody.append(os.open(key,os.O_RDONLY|os.O_NOFOLLOW))
+            key.unlink()
+            Path(home+"/"+n+".pem").unlink()
+    publish(policy(epoch,deadline))
     cfg=Path("/state/gateway.toml")
     cfg.write_text('version=1\nenabled=true\norigin="/edge/origin.sock"\nedge_budgets=true\n'
                    'trusted_proxy_uid=1000\napi_profile=true\nlab_enforcement=true\n')
@@ -133,7 +172,8 @@ def spawn_role(server):
     a,b=socket.socketpair(type=socket.SOCK_SEQPACKET)
     a.settimeout(4)
     role,home,prefix=("adapter","/tmp/work",cmd(1000,1005)) if server else ("client","/client",cmd(1003,1003))
-    p=launch(prefix+python+[role,str(b.fileno())],cwd=home,pass_fds=(b.fileno(),))
+    keys=custody if server else []
+    p=launch(prefix+python+[role,str(b.fileno()),*map(str,keys)],cwd=home,pass_fds=(b.fileno(),*keys))
     b.close()
     assert a.recv(32)==b"ready"
     return p,a
@@ -182,12 +222,16 @@ def count():
 
 
 def visit(client="second",server="old",setting="normal",expect=None,code="200",failure=None):
+    global epoch
+    if setting=="revoke":
+        publish(policy(2,deadline))
+        epoch=2
     time.sleep(.025)
     before=count()
     t=time.monotonic_ns()
     left,right=socket.socketpair()
     with left,right:
-        socket.send_fds(front,[(server+" "+setting).encode()],[left.fileno()])
+        socket.send_fds(front,[f"{server} {setting} {epoch} {deadline}".encode()],[left.fileno()])
         socket.send_fds(back,[(client+" "+(expect or server)).encode()],[right.fileno()])
     got=back.recv(32).decode()
     state=front.recv(32).decode()
@@ -225,7 +269,7 @@ def costs():
 
 
 def check():
-    global worker,client,front,back
+    global worker,client,front,back,deadline
     provision()
     worker,front=spawn_role(True)
     client,back=spawn_role(False)
@@ -282,6 +326,37 @@ def check():
     visit("first","new",failure=("server","denied"))
     visit(server="new")
     print("I10 gateway restart retains independent adapter revocation")
+    stop()
+    front.send(b"stop")
+    front.close()
+    assert worker.wait(timeout=3)==0
+    worker,front=spawn_role(True)
+    write_pid("adapter",worker.pid)
+    start()
+    visit("first","new",failure=("server","denied"))
+    visit(server="new")
+    print("M901 revocation survives adapter replacement with valid peer admitted")
+    good=policy(2,deadline)
+    Path("/revocations").unlink()
+    invalid=("server","policy")
+    visit(server="new",failure=invalid)
+    print("M902 missing state denies")
+    publish(good[:-5])
+    visit(server="new",failure=invalid)
+    print("M903 interrupted policy denies")
+    publish(policy(1,deadline))
+    visit("first","new",failure=invalid)
+    print("M904 old grant cannot replay")
+    saved=deadline
+    deadline=time.monotonic_ns()-1
+    publish(policy(2,deadline))
+    visit(server="new",failure=invalid)
+    print("M905 expired policy denies")
+    deadline=saved
+    publish(good)
+    visit(server="new")
+    assert control("status")["origin_attempts"]==2
+    print("M906 restored authoritative policy and reconciled receipts")
     assert control("preview api")["result"]=="preview"
     for _ in range(12):
         visit(server="new")
@@ -336,6 +411,8 @@ def check():
 try:
     check()
 finally:
+    for fd in custody:
+        os.close(fd)
     for child in children:
         if child.poll() is None:
             child.kill()

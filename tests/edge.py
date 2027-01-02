@@ -294,6 +294,76 @@ def tls():
         print("E29 TLS client restored after local rollback")
 
 
+def nodes():
+    import runpy
+    lab = runpy.run_path("/nodes.py")
+    tls = runpy.run_path("/edge.py")
+    pem = {n: issue(n,"serverAuth" if n in ("old","new") else "clientAuth")
+           for n in ("old","new","first","other")}
+    pins = {n: tls["pin"](ssl.PEM_cert_to_DER_cert(v)) for n,v in pem.items()}
+    contexts = {}
+    for n in pem:
+        server = n in ("old","new")
+        roots = ("first","other") if server else ("old","new")
+        contexts[n] = tls["context"](server,n,"".join(pem[k] for k in roots))
+        for ext in (".key",".pem"):
+            Path(n+ext).unlink()
+    # Explicit local pairings. Neither shared trust store nor address grants access.
+    replicas = {n:lab["Replica"](pins["first"],7,time.monotonic()+30) for n in ("old","new")}
+    online = {"old","new"}
+
+    def read_status(node,seq,epoch=7,op=1,version=1,client="first"):
+        time.sleep(.03)
+        if node not in online:
+            return b"offline"
+        left,right = socket.socketpair()
+        left.settimeout(2)
+        right.settimeout(2)
+        result = []
+        def serve():
+            with left, contexts[node].wrap_socket(left,server_side=True) as s:
+                answer = replicas[node].status(s)
+                s.sendall(answer)
+                result.append(answer)
+        worker = threading.Thread(target=serve)
+        worker.start()
+        try:
+            with right, contexts[client].wrap_socket(right,server_hostname="gateway.test") as s:
+                assert tls["pin"](s.getpeercert(True)) == pins[node]
+                s.sendall(lab["FRAME"].pack(version,op,epoch,seq))
+                answer = s.recv(1)
+        finally:
+            worker.join(3)
+        assert result == [answer] and not worker.is_alive()
+        return answer
+
+    assert read_status("old",1,client="other")==b"D"
+    print("N01 trusted but unpaired leaf denied")
+    assert read_status("old",1,op=2)==b"D"
+    print("N02 status-only scope")
+    assert read_status("old",1,version=2)==b"D"
+    print("N03 incompatible schema")
+    assert read_status("old",1,epoch=6)==b"D"
+    print("N04 previous epoch")
+    assert read_status("old",1)==b"Y"
+    online.remove("old")
+    assert read_status("old",2)==b"offline" and read_status("new",2)==b"Y"
+    print("N05 explicit failover on simulated partition")
+    online.add("old")
+    assert read_status("old",1)==b"D" and read_status("old",3)==b"Y"
+    print("N06 rejoin preserves high water mark")
+    assert read_status("old",4)==b"L" and read_status("new",4)==b"Y"
+    print("N07 independent admission caps")
+    replicas["new"].expires = time.monotonic()-1
+    assert read_status("new",5)==b"D"
+    print("N08 stale policy fails closed")
+
+
+if sys.argv[1]=="nodes":
+    nodes()
+    raise SystemExit
+
+
 with socketserver.UnixStreamServer("origin.sock",Origin) as service:
     os.chmod("origin.sock",0o600)
     worker=threading.Thread(target=service.serve_forever)

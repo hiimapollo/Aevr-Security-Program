@@ -25,6 +25,7 @@ fn main() -> io::Result<()> {
         .trim()
         .parse::<i32>()
         .map_err(|_| io::ErrorKind::InvalidData)?;
+    let lifetime = aevr::Lifetime::pin(pid)?;
     let path = "/edge/origin.sock";
     let listener = UnixListener::bind(path)?;
     fs::set_permissions(path, fs::Permissions::from_mode(0o660))?;
@@ -42,6 +43,7 @@ fn main() -> io::Result<()> {
         if cred.uid.as_raw() != 1001
             || cred.gid.as_raw() != 1004
             || cred.pid.as_raw_nonzero().get() != pid
+            || !lifetime.live()
         {
             println!("DENIED");
             continue;

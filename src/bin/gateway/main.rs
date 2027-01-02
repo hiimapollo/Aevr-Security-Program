@@ -216,6 +216,7 @@ struct Lab {
     origin: (u64, u64),
     address: rustix::net::SocketAddrUnix,
     gateway_uid: u32,
+    adapter_lifetime: Option<aevr::Lifetime>,
     policy: Mutex<Policy>,
     ready: [Condvar; WORKERS],
 }
@@ -403,6 +404,10 @@ impl Lab {
                             p.uid.as_raw() == 1000
                                 && p.gid.as_raw() == 1005
                                 && p.pid.as_raw_nonzero().get() == pid
+                                && self
+                                    .adapter_lifetime
+                                    .as_ref()
+                                    .is_some_and(aevr::Lifetime::live)
                         }
                         None => p.uid.as_raw() == self.gateway_uid,
                     }
@@ -467,6 +472,7 @@ fn serve(cfg: Config) -> io::Result<()> {
     let lab = Lab {
         address: rustix::net::SocketAddrUnix::new(cfg.origin.as_str())?,
         gateway_uid: geteuid().as_raw(),
+        adapter_lifetime: cfg.adapter_pid.map(aevr::Lifetime::pin).transpose()?,
         origin: origin(&cfg.origin)?,
         policy: Mutex::new(Policy::new(cfg.edge_budgets)),
         cfg,

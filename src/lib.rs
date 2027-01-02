@@ -46,3 +46,40 @@ fn require_all_masks_once_including_high_bits() {
     high[7] = b'8';
     assert!(!clear_status(&high));
 }
+
+/// Pin the process selected by trusted guest init while it is still supervised.
+/// A matching numeric peer PID alone does not survive exit and reuse.
+pub struct Lifetime(std::os::fd::OwnedFd);
+
+impl Lifetime {
+    pub fn pin(pid: i32) -> std::io::Result<Self> {
+        use rustix::process::{Pid, PidfdFlags, pidfd_open};
+        let id = Pid::from_raw(pid).ok_or(std::io::ErrorKind::InvalidInput)?;
+        Ok(Self(pidfd_open(id, PidfdFlags::empty())?))
+    }
+
+    pub fn live(&self) -> bool {
+        use rustix::event::{PollFd, PollFlags, Timespec, poll};
+        matches!(
+            poll(
+                &mut [PollFd::new(&self.0, PollFlags::IN)],
+                Some(&Timespec::default())
+            ),
+            Ok(0)
+        )
+    }
+}
+
+#[test]
+fn exited_peer_loses_lifetime() {
+    use std::process::{Command, Stdio};
+    let mut child = Command::new("/usr/bin/cat")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    let life = Lifetime::pin(child.id() as i32).unwrap();
+    assert!(life.live());
+    assert!(child.wait().unwrap().success());
+    assert!(!life.live());
+}
