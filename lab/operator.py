@@ -116,6 +116,10 @@ def validate_gateway(status):
     require(all(status[k] is None or count(status[k]) for k in optional))
     require(status["circuit"] in ("open","probe","closed") and status["bot_confidence"]=="unknown")
     require(status["behavior"] in ("unknown","budget_exceeded"))
+    require(status["queued"] <= 4 and status["active"] <= status["peak"] <= 4)
+    require(status["allow_count"] <= 16 and (not status["allow_count"] or status["proxy_mode"]))
+    require(not status["lease_gate_enabled"] or (status["settings_current"] and status["origin_identity_ok"]))
+    require(status["last_origin_success_ms"] is None or status["last_origin_success_ms"] <= status["ms"])
     require(status["outstanding"] == status["active"] + status["queued"])
     require(type(status["keys"]) is list and len(status["keys"]) == 2
             and all(count(n) and n <= 128 for n in status["keys"]))
@@ -138,10 +142,24 @@ def validate_audit(audit,status):
             and type(audit["records"]) is list and len(audit["records"]) <= 64)
     reasons = ("unknown_route invalid congested excluded key_pressure would_limit within_budget "
                "route_budget shared_budget body_budget range priority rate_limit circuit_open").split()
+    previous = 0
     for r in audit["records"]:
+        require(type(r) is dict and count(r.get("ms")) and previous <= r["ms"])
+        previous = r["ms"]
         require(count(r["ms"]) and r["ms"] <= status["ms"])
         if "event" in r:
-            require(set(r) <= {"ms","event","route","end_ms"})
+            expected = {"ms","event"}
+            if r["event"] != "preview_ended":
+                expected.add("route")
+            if r["event"] not in ("preview_ended","expired"):
+                expected.add("end_ms")
+            require(set(r) == expected)
+            if r["event"] in ("leased","expired","preview"):
+                require(r["route"] in ("login","api"))
+            if r["event"]=="leased":
+                require(count(r["end_ms"]) and 1000 <= r["end_ms"]-r["ms"] <= 30000)
+            if r["event"] in ("revoked","preview"):
+                require(r["end_ms"] is None)
             require(r["event"] in ("leased","expired","preview","preview_ended","revoked","denied"))
             require(r.get("route","") in ("","login","api"))
             require(r.get("end_ms") is None or count(r["end_ms"]))
@@ -149,7 +167,7 @@ def validate_audit(audit,status):
             require(set(r)=={"ms","id","route","reason","code","delivered"})
             require(re.fullmatch("[a-f0-9]{32}",r["id"]) and type(r["delivered"]) is bool)
             require(r["route"] in ("none","login","api","admin") and r["reason"] in reasons)
-            require(count(r["code"]) and 100 <= r["code"] <= 599)
+            require(count(r["code"]) and r["code"] in (200,400,404,405,408,413,415,422,429,431,502,503,504))
 
 
 def snapshot(child):
@@ -191,6 +209,20 @@ def locked(directory, fd):
             and current.st_size == 0)
 
 
+def action_reply(text, reply):
+    # A valid status word alone cannot acknowledge a different command.
+    expected = {"preview":"preview", "approve":"leased", "revoke":"revoked"}[text.split()[0]]
+    require(set(reply) in ({"result"}, {"result","version","contract_sha256"}))
+    require(reply["result"] in ("denied", expected))
+    if "version" in reply:
+        require(count(reply["version"]) and reply["version"] == 1
+                and type(reply["contract_sha256"]) is str
+                and re.fullmatch("[0-9a-f]{64}",reply["contract_sha256"]))
+    if reply["result"] == "leased":
+        require(reply.get("contract_sha256") == text.split()[1])
+    return {"result":reply["result"]}
+
+
 def supervise(directory, fd, writable):
     child = subprocess.Popen(["/gateway", "run-lab"], env={}, stdin=subprocess.PIPE,
                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
@@ -212,9 +244,8 @@ def supervise(directory, fd, writable):
                     save(directory, result)
             elif writable and (text in ("preview api", "revoke") or
                                re.fullmatch(r"approve [a-f0-9]{64} ([1-9]|[12][0-9]|30)", text)):
-                result = command(child, text)
-                require(result.get("result") in ("preview","denied","leased","revoked"))
-                result = {"result":result["result"]}
+                result = action_reply(text,command(child, text))
+                locked(directory, fd)
             else:
                 result = {"result": "denied"}
             print(json.dumps(result), flush=True)

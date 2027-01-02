@@ -201,6 +201,29 @@ def issue(name, role, expired=False):
 
 def tls():
     adapter=runpy.run_path("/edge.py")
+    valid = (b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Type: application/octet-stream\r\n"
+             b"Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n"
+             b"X-Request-ID: "+b"f"*32+b"\r\nContent-Length: 2\r\n\r\nok")
+    assert adapter["receipt"](valid)==b"200"
+    for label,data in [
+            ("Y27 status prefix alone", valid[:12]),
+            ("Y28 inconsistent response length",valid.replace(b"Length: 2",b"Length: 3")),
+            ("Y29 invalid request ID",valid.replace(b"f"*32,b"z"*32)),
+            ("Y30 trailing response bytes",valid+b"extra"),
+            ("Y31 unexpected success payload",valid[:-2]+b"no")]:
+        try:
+            adapter["receipt"](data)
+        except ValueError:
+            print(label)
+        else:
+            raise AssertionError(label)
+    assert adapter["status_code"](b"503")==503
+    try:
+        adapter["status_code"](b"+20")
+    except ValueError:
+        print("Y32 signed decimal cannot stand in for TLS status")
+    else:
+        raise AssertionError()
     print(ssl.OPENSSL_VERSION)
     pem={name:issue(name,"serverAuth",name=="expired") for name in ("old","new","expired")}
     pem.update({name:issue(name,"clientAuth") for name in ("first","second","other")})

@@ -499,7 +499,6 @@ mod tests {
             route: "login",
             client: None,
             assessment: Default::default(),
-            wire: Vec::new(),
         }
     }
     #[test]
@@ -609,7 +608,6 @@ mod admission {
             route: "api",
             client: None,
             assessment: Default::default(),
-            wire: vec![],
         };
         for _ in 0..9 {
             p.decide(&r, 0, &[]);
@@ -681,7 +679,6 @@ mod admission {
             route: "api",
             client: None,
             assessment: Default::default(),
-            wire: vec![],
         };
         let d = p.decide(&r, 3, &[]);
         assert_eq!(d.reason, "would_limit");

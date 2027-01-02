@@ -368,3 +368,42 @@ call("ff", "list", fail=True)
 print("T47 extending grant past original lifetime rejected")
 measure()
 assert not children
+
+import runpy
+ops = runpy.run_path("/device.py")
+
+
+def reject_projection(label, fn, *args):
+    try:
+        fn(*args)
+    except ValueError:
+        print(label)
+        return
+    raise AssertionError(label)
+
+
+with open("stream","w+b") as stream:
+    stream.write(b"x"*8193)
+    stream.seek(0)
+    reject_projection("Y07 bounded child output",ops["read_status"],stream,time.monotonic()+1)
+    reject_projection("Y08 exhausted child deadline",ops["read_status"],stream,0)
+sample = dict(v=1,status="healthy",mode="monitor-only",enforcement="off",
+              coverage=dict(storage_ok=True,clock_jump=False,stale=False,restart_required=False,
+                            snapshot_age_ms=1500,unacknowledged=128))
+project = ops["project"]
+assert project(json.dumps(sample),0,"alerts")=="128"
+print("Y09 exact fresh projection boundary")
+reject_projection("Y10 mismatched child exit",project,json.dumps(sample),2,"health")
+reject_projection("Y11 duplicate status fields",project,'{"v":1,"v":1}',0,"health")
+for key,value,label in [
+    ("snapshot_age_ms",1501,"Y12 stale age behind false flag"),
+    ("storage_ok",1,"Y13 numeric storage truth refused"),
+    ("restart_required",True,"Y14 paused source cannot supply remote alert count")]:
+    changed = dict(sample,coverage=dict(sample["coverage"],**{key:value}))
+    reject_projection(label,project,json.dumps(changed),0,"alerts")
+os.mkfifo("fifo")
+state("bb").unlink()
+Path("fifo").rename(state("bb"))
+call("bb","list",fail=True)
+assert state("bb").is_fifo()
+print("Y15 nonregular state left untouched")

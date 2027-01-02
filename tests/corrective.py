@@ -30,6 +30,20 @@ def refused(fn, *args):
     raise AssertionError("accepted")
 
 
+action_reply = functions["action_reply"]
+approval = "approve "+"a"*64+" 5"
+grant = dict(result="leased",version=1,contract_sha256="a"*64)
+assert action_reply(approval,grant)=={"result":"leased"}
+refused(action_reply,"revoke",grant)
+print("Y33 mismatched control acknowledgement")
+refused(action_reply,approval,dict(grant,contract_sha256="b"*64))
+print("Y34 different approved digest")
+refused(action_reply,approval,dict(result="leased"))
+print("Y35 grant without digest")
+assert action_reply(approval,dict(grant,result="denied",contract_sha256="b"*64))=={"result":"denied"}
+print("Y36 legitimate denial despite configuration mismatch")
+
+
 def malformed(data):
     rd, wr = os.pipe()
     with os.fdopen(rd, "rb") as stream, os.fdopen(wr, "wb", buffering=0) as writer:
@@ -175,6 +189,27 @@ with socketserver.UnixStreamServer("origin.sock", Origin) as server:
         print("X39 private fields in receipt")
         refused(verify,dict(audit,records=[dict(ms=0,event="CANARY")]),projection)
         print("X40 unknown control event")
+        refused(validate,dict(projection,active=5,peak=5,queued=0,outstanding=5))
+        print("Y16 impossible worker total")
+        refused(validate,dict(projection,allow_count=1,proxy_mode=False))
+        print("Y17 exemption without trusted proxy")
+        refused(validate,dict(projection,settings_current=False,lease_gate_enabled=True))
+        print("Y18 authorization despite stale settings")
+        refused(validate,dict(projection,last_origin_success_ms=projection["ms"]+1))
+        print("Y19 future origin success")
+        def with_records(*rows):
+            return dict(audit,records=list(rows))
+        row = dict(ms=1,event="leased",route="login",end_ms=1001)
+        verify(with_records(row),projection)
+        refused(verify,with_records(dict(row,end_ms=30002)),projection)
+        print("Y20 lease audit lifetime")
+        refused(verify,with_records(row,dict(ms=0,event="preview_ended")),projection)
+        print("Y21 reversed audit chronology")
+        refused(verify,with_records(dict(ms=1,event="expired")),projection)
+        print("Y22 expiry missing scope")
+        refused(verify,with_records(dict(ms=1,route="api",reason="invalid",id="0"*32,
+                                        delivered=True,code=201)),projection)
+        print("Y23 unsupported response in receipt")
     with running(op, 3) as p:
         assert ask(p,"status")["mode"] == "shadow"
         Path("operator.lock").rename("old")

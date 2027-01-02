@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import resource
+import select
 import signal
 import socket
 import ssl
@@ -105,14 +106,21 @@ def validate(s):
 
 def load():
     try:
-        fd = os.open(STATE, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        fd = os.open(STATE, os.O_PATH | os.O_NOFOLLOW)
     except FileNotFoundError:
         return dict(v=1, phase="off", events=[], lost=0)
-    with os.fdopen(fd, "rb") as source:
+    try:
         m = os.fstat(fd)
         check(m.st_uid == os.getuid() and m.st_mode == stat.S_IFREG | 0o600)
         check(m.st_nlink == 1 and 0 < m.st_size <= 65536)
-        s = json.loads(source.read(65537), object_pairs_hook=unique)
+        with open(f"/proc/self/fd/{fd}", "rb") as source:
+            raw = source.read(65537)
+        for after in (os.fstat(fd), STATE.lstat()):
+            check(os.path.samestat(m, after) and m.st_ctime_ns == after.st_ctime_ns
+                  and m.st_size == len(raw) == after.st_size and after.st_nlink == 1)
+        s = json.loads(raw, object_pairs_hook=unique)
+    finally:
+        os.close(fd)
     validate(s)
     return s
 
@@ -243,21 +251,46 @@ def connect(s, server):
     return tls
 
 
+def read_status(stream, deadline):
+    data = bytearray()
+    while True:
+        left = deadline - time.monotonic()
+        check(left > 0 and select.select([stream], [], [], left)[0])
+        part = os.read(stream.fileno(), 8193-len(data))
+        if not part:
+            return bytes(data)
+        data.extend(part)
+        check(len(data) <= 8192)
+
+
+def project(raw, code, op):
+    check(code in (0, 2) and op in ("health","alerts"))
+    body = json.loads(raw, object_pairs_hook=unique)
+    label = "healthy" if code == 0 else "degraded"
+    check(number(body["v"]) and body["v"] == 1 and body["mode"] == "monitor-only"
+          and body["enforcement"] == "off" and body["status"] == label)
+    coverage = body["coverage"]
+    check(coverage["stale"] is False and coverage["storage_ok"] is True
+          and coverage["clock_jump"] is False and coverage["restart_required"] is False
+          and number(coverage["snapshot_age_ms"]) and coverage["snapshot_age_ms"] <= 1500)
+    count = coverage["unacknowledged"]
+    check(number(count) and count <= 128)
+    return label if op == "health" else str(count)
+
+
 def summary(s, op):
     if op == "identity":
         return s["local"]
-    # The harness mounts only the reviewed core at this fixed location.
-    run = subprocess.run(["/aevr", "status", "--json"], env={}, stdin=subprocess.DEVNULL,
-                         capture_output=True, timeout=1)
-    check(run.returncode in (0, 2) and len(run.stdout) <= 8192)
-    body = json.loads(run.stdout)
-    coverage = body["coverage"]
-    check(not coverage["stale"] and coverage["storage_ok"] and not coverage["clock_jump"])
-    if op == "health":
-        return "healthy" if run.returncode == 0 else "degraded"
-    count = coverage["unacknowledged"]
-    check(type(count) is int and 0 <= count <= 128)
-    return str(count)
+    deadline = time.monotonic()+1
+    with subprocess.Popen(["/aevr","status","--json"], env={}, stdin=subprocess.DEVNULL,
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as child:
+        try:
+            raw = read_status(child.stdout, deadline)
+            return project(raw, child.wait(timeout=max(0,deadline-time.monotonic())), op)
+        finally:
+            if child.poll() is None:
+                child.kill()
+                child.wait()
 
 
 def receive(tls, size):

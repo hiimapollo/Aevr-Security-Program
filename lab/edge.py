@@ -52,7 +52,34 @@ def exchange(stream, expected, revoked, operation=b"A", hostname="gateway.test")
         if not block:
             raise EOFError
         answer.extend(block)
-    return int(answer)
+    return status_code(bytes(answer))
+
+
+_REASONS = {b"200":b"OK", b"429":b"Too Many Requests", b"503":b"Service Unavailable",
+            b"502":b"Bad Gateway", b"504":b"Gateway Timeout"}
+
+
+def status_code(code):
+    if code not in _REASONS:
+        raise ValueError("invalid lab status")
+    return int(code)
+
+
+def receipt(data):
+    """Exact output vocabulary of the one-order guest, never general HTTP."""
+    code = data[9:12]
+    status_code(code)
+    prefix = (b"HTTP/1.1 " + code + b" " + _REASONS[code] +
+              b"\r\nConnection: close\r\nContent-Type: application/octet-stream\r\n"
+              b"Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Request-ID: ")
+    token = data[len(prefix):len(prefix)+32]
+    if len(token)!=32 or any(c not in b"0123456789abcdef" for c in token):
+        raise ValueError("invalid lab receipt")
+    retry = b"Retry-After: 1\r\n" if code in (b"429",b"503") else b""
+    suffix = b"2\r\n\r\nok" if code==b"200" else b"0\r\n\r\n"
+    if data != prefix + token + b"\r\n" + retry + b"Content-Length: " + suffix:
+        raise ValueError("invalid lab reply")
+    return code
 
 
 def admitted(stream, clients, revoked, *, gateway_pid=None, authority=None):
@@ -93,11 +120,7 @@ def admitted(stream, clients, revoked, *, gateway_pid=None, authority=None):
             if not part:
                 break
             data.extend(part)
-        code = bytes(data[9:12])
-        if len(data) == 1024 or not data.startswith(b"HTTP/1.1 ") or code not in (
-                b"200", b"429", b"503", b"502", b"504"):
-            raise ValueError("invalid gateway reply")
-        stream.sendall(code)
+        stream.sendall(receipt(bytes(data)))
 
 def snapshot(epoch, first, expires):
     """Canonical bytes. The checksum is for damage detection, never authority."""

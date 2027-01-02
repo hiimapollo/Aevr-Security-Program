@@ -6,7 +6,6 @@ use std::net::Shutdown;
 pub struct Request {
     pub route: &'static str,
     pub client: Option<IpAddr>,
-    pub wire: Vec<u8>,
     pub assessment: api::Assessment,
 }
 
@@ -105,9 +104,15 @@ fn framing(data: &[u8]) -> Result<usize, u16> {
 
 #[cfg(test)]
 fn parse(data: &[u8], proxy: bool) -> Result<Request, u16> {
-    decode(data, proxy, None)
+    decode(data, proxy, None, &mut Vec::new())
 }
-fn decode(data: &[u8], proxy: bool, contract: Option<&api::Contract>) -> Result<Request, u16> {
+fn decode(
+    data: &[u8],
+    proxy: bool,
+    contract: Option<&api::Contract>,
+    wire: &mut Vec<u8>,
+) -> Result<Request, u16> {
+    wire.clear();
     let size = framing(data)?;
     let mut headers = [httparse::EMPTY_HEADER; 16];
     let mut req = httparse::Request::new(&mut headers);
@@ -206,13 +211,12 @@ fn decode(data: &[u8], proxy: bool, contract: Option<&api::Contract>) -> Result<
     } else {
         "application/octet-stream"
     };
-    let mut wire = Vec::with_capacity(160 + body.len());
-    write!(&mut wire,"{method} /{route} HTTP/1.1\r\nHost: origin.test\r\nContent-Type: {media}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",body.len()).expect("writing to Vec");
+    wire.reserve(160 + body.len());
+    write!(wire,"{method} /{route} HTTP/1.1\r\nHost: origin.test\r\nContent-Type: {media}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",body.len()).expect("writing to Vec");
     wire.extend_from_slice(body);
     Ok(Request {
         route,
         client,
-        wire,
         assessment,
     })
 }
@@ -222,10 +226,11 @@ pub fn receive(
     proxy: bool,
     end: Instant,
     contract: Option<&api::Contract>,
+    wire: &mut Vec<u8>,
 ) -> Result<Request, u16> {
     let mut buf = [0; 8193];
     let raw = profile::INPUT.measure(|| read(s, end, &mut buf))?;
-    profile::PARSE.measure(|| decode(raw, proxy, contract))
+    profile::PARSE.measure(|| decode(raw, proxy, contract, wire))
 }
 
 fn response(data: &[u8]) -> Option<(u16, &[u8])> {
@@ -263,7 +268,7 @@ fn response(data: &[u8]) -> Option<(u16, &[u8])> {
     }
 }
 
-pub fn forward<'a>(req: &Request, lab: &Lab, buf: &'a mut Buffer) -> Result<(u16, &'a [u8]), u16> {
+pub fn forward<'a>(wire: &[u8], lab: &Lab, buf: &'a mut Buffer) -> Result<(u16, &'a [u8]), u16> {
     use rustix::net::{self, AddressFamily, SocketFlags, SocketType};
     let end = Instant::now() + Duration::from_millis(350);
     let path = lab.cfg.origin.as_str();
@@ -291,7 +296,7 @@ pub fn forward<'a>(req: &Request, lab: &Lab, buf: &'a mut Buffer) -> Result<(u16
     };
     let s = profile::CONNECT.measure(connect).map_err(|_| 502u16)?;
     let data = profile::UPSTREAM.measure(|| {
-        write(&s, &req.wire, end)
+        write(&s, wire, end)
             .and_then(|_| s.shutdown(Shutdown::Write))
             .map_err(|e| {
                 if e.kind() == io::ErrorKind::TimedOut {
@@ -428,17 +433,40 @@ mod tests {
         );
     }
     #[test]
+    fn reused_wire_has_no_previous_body_or_failed_frame() {
+        let mut wire = Vec::new();
+        decode(
+            b"POST /api HTTP/1.1\r\nHost: gateway.test\r\nContent-Length: 6\r\n\r\nCANARY",
+            false,
+            None,
+            &mut wire,
+        )
+        .unwrap();
+        assert!(wire.ends_with(b"CANARY"));
+        let address = wire.as_ptr();
+        decode(
+            b"GET /login HTTP/1.1\r\nHost: gateway.test\r\n\r\n",
+            false,
+            None,
+            &mut wire,
+        )
+        .unwrap();
+        assert_eq!(address, wire.as_ptr());
+        assert_eq!(wire,b"GET /login HTTP/1.1\r\nHost: origin.test\r\nContent-Type: application/octet-stream\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        assert!(decode(b"partial", false, None, &mut wire).is_err());
+        assert!(wire.is_empty());
+    }
+
+    #[test]
     fn arbitrary_octets_cannot_change_destination() {
         let mut bytes = *b"GET /api HTTP/1.1\r\nHost: gateway.test\r\n\r\n";
         for i in 0..bytes.len() {
             let old = bytes[i];
             for v in 0..=255 {
                 bytes[i] = v;
-                if let Ok(r) = parse(&bytes, false) {
-                    assert!(
-                        r.wire
-                            .starts_with(b"GET /api HTTP/1.1\r\nHost: origin.test\r\n")
-                    );
+                let mut wire = Vec::new();
+                if decode(&bytes, false, None, &mut wire).is_ok() {
+                    assert!(wire.starts_with(b"GET /api HTTP/1.1\r\nHost: origin.test\r\n"));
                 }
             }
             bytes[i] = old;
@@ -481,6 +509,9 @@ mod boundary {
         peer.write_all(b"GET /login HTTP/1.1\r\nHost: gateway.test\r\n\r\n")
             .unwrap();
         peer.shutdown(Shutdown::Write).unwrap();
-        assert!(matches!(receive(&s, false, Instant::now(), None), Err(408)));
+        assert!(matches!(
+            receive(&s, false, Instant::now(), None, &mut Vec::new()),
+            Err(408)
+        ));
     }
 }

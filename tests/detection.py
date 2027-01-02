@@ -111,7 +111,7 @@ p=start()
 test("Restart retains acknowledged state",alerts()["auth.fail.v1"]["acknowledged"])
 stop(p)
 with sqlite3.connect("state.db") as db:
-    db.execute("UPDATE alerts SET last=1")
+    db.execute("UPDATE alerts SET first=1,last=1")
     db.execute("UPDATE audit SET at=1")
 p=start()
 test("Alert and audit aging",not alerts() and len(json.loads(run("audit")))==3)

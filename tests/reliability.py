@@ -108,6 +108,12 @@ def bad_response(**fields):
         Path("status.sock").unlink()
 
 
+bad_response(snapshot_age_ms=1,last_poll_ms=valid["uptime_ms"])
+print("Y24 poll after publication")
+bad_response(snapshot_age_ms=1,last_input_ms=valid["uptime_ms"])
+print("Y25 input after publication")
+bad_response(normalized=True,rules_active=False)
+print("Y26 readable normalized source without engine")
 bad_response(journal=True, handoff=False)
 print("X25 journal requires separate producer")
 bad_response(attribution=True)
@@ -135,12 +141,14 @@ print("L11 lost storage cannot report live collection")
 
 with sqlite3.connect("state.db") as db:
     now = int(time.time())
-    for i, (rule, scope, at) in enumerate([(0,0,1),(0,0,now+3600),(9,3,now),(0,0,now)],1):
+    for i, (rule, scope, at) in enumerate([(0,0,1),(0,0,now+3600),(9,0,now),(0,0,now)],1):
         db.execute("INSERT INTO alerts VALUES(?,?,?,?,?,1,1,0)",(i,rule,scope,at,at))
 run("ack","1",code=3)
 print("L12 expired offline finding refused")
 run("ack","2",code=3)
 print("L13 future finding refused")
+with sqlite3.connect("state.db") as db:
+    db.execute("UPDATE alerts SET scope=3 WHERE id=3")
 run("ack","3",code=3)
 run("alerts",code=3)
 print("L14 incompatible rule and scope cannot be acknowledged or exported")

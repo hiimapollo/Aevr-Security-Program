@@ -102,8 +102,10 @@ pub(super) fn status(json: bool) -> io::Result<u8> {
             && h.client_drops <= h.dropped_keys
             && h.stale == (h.snapshot_age_ms > 1500)
             && h.snapshot_age_ms <= h.uptime_ms
-            && h.last_poll_ms.is_none_or(|t| t <= h.uptime_ms)
-            && h.last_input_ms.is_none_or(|t| t <= h.uptime_ms)
+            && h.last_poll_ms
+                .is_none_or(|t| h.sources == 1 && t <= h.uptime_ms - h.snapshot_age_ms)
+            && h.last_input_ms
+                .is_none_or(|t| h.sources == 1 && t <= h.uptime_ms - h.snapshot_age_ms)
             && !(h.normalized && h.journal)
             && (!h.journal || h.handoff)
             && (!h.attribution || h.normalized)
@@ -121,7 +123,7 @@ pub(super) fn status(json: bool) -> io::Result<u8> {
                     h.integrity,
                     integrity::State::Off | integrity::State::Unavailable
                 ))
-            && (!h.rules_active || (h.readable && (h.journal || h.normalized)))
+            && (h.rules_active == (h.readable && (h.journal || h.normalized)))
             && (!h.readable || (h.sources == 1 && h.storage_ok && !h.stale)),
     )?;
     let av = scanner::status(h.scanner_enabled, h.definition_hours);

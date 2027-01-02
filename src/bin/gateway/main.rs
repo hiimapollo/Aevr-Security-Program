@@ -263,6 +263,8 @@ impl Lab {
     }
 
     fn worker(&self, index: usize) {
+        // One bounded wire buffer per worker. Never share a request across workers.
+        let mut wire = Vec::with_capacity(4256);
         loop {
             let mut p = self.policy.lock().unwrap();
             let job = loop {
@@ -277,17 +279,20 @@ impl Lab {
                 p.waiting[index] = false;
             };
             drop(p);
-            self.process(job);
+            self.process(job, &mut wire);
+            wire.fill(0);
+            wire.clear();
         }
     }
 
-    fn process(&self, j: Job) {
+    fn process(&self, j: Job, wire: &mut Vec<u8>) {
         profile::HANDOFF.handoff(j.end);
         let r = match http::receive(
             &j.s,
             self.cfg.trusted_proxy_uid.is_some(),
             j.end,
             self.cfg.contract.as_ref(),
+            wire,
         ) {
             Ok(r) => r,
             Err(code) => {
@@ -323,7 +328,7 @@ impl Lab {
         let mut buf = [0; 8193];
         let (code, body) = match d.reject {
             Some(code) => (code, &[][..]),
-            None => http::forward(&r, self, &mut buf).unwrap_or_else(|code| (code, &[])),
+            None => http::forward(wire, self, &mut buf).unwrap_or_else(|code| (code, &[])),
         };
         self.complete(j, r.route, d, code, body);
     }

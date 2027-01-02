@@ -47,6 +47,30 @@ fn validate(db: &Connection) -> Result<()> {
         .query_map([], |r| r.get::<_, String>(0))?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     require(version == 1 && schemas == [ALERTS, AUDIT, EVENTS, POSITION])?;
+    // Reject impossible histories before startup, pruning, acknowledgement or export.
+    let valid: bool = db.query_row(
+        "SELECT (SELECT count(*) FROM events) <= min(4096,coalesce((SELECT accepted FROM position WHERE id=1),0))
+         AND (SELECT count(*) FROM alerts)<=128 AND (SELECT count(*) FROM audit)<=256
+         AND NOT EXISTS(SELECT 1 FROM position WHERE dev<0 OR ino<0 OR offset NOT BETWEEN 0 AND 16777216 OR invalid<0 OR gaps<0)
+         AND NOT EXISTS(SELECT 1 FROM events WHERE id<=0 OR received<0)
+         AND NOT EXISTS(SELECT 1 FROM audit WHERE id<=0 OR at<0 OR uid NOT BETWEEN 0 AND 4294967295)
+         AND NOT EXISTS(SELECT 1 FROM alerts WHERE id<=0 OR first<0 OR last<first OR hits<=0 OR ack NOT IN(0,1) OR evidence NOT BETWEEN 0 AND 4294967295)",
+        [], |row| row.get(0))?;
+    require(valid)?;
+    for row in db
+        .prepare("SELECT action,value FROM audit")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+    {
+        let (action, value) = row?;
+        action_name(action, value)?;
+    }
+    for row in db
+        .prepare("SELECT rule,scope FROM alerts")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+    {
+        let (rule, scope) = row?;
+        check_scope(rule, scope)?;
+    }
     Ok(())
 }
 impl Store {
@@ -55,6 +79,9 @@ impl Store {
         require(!safe_state("state.db-wal")? && !safe_state("state.db-shm")?)?;
         if safe_state("state.db-journal")? {
             require(exists)?
+        }
+        if exists {
+            rollback_header()?;
         }
         let mut db = Connection::open_with_flags(
             "state.db",
@@ -479,38 +506,6 @@ pub fn inspect(retention: u64) -> Result<serde_json::Value> {
     let events = scalar("SELECT count(*) FROM events")?;
     let alerts = scalar("SELECT count(*) FROM alerts")?;
     let audits = scalar("SELECT count(*) FROM audit")?;
-    require(events <= 4096 && alerts <= 128 && audits <= 256)?;
-    require(scalar("SELECT count(*) FROM events WHERE id<=0 OR received<0")? == 0)?;
-    require(
-        scalar(
-            "SELECT count(*) FROM position WHERE dev<0 OR ino<0 OR offset NOT BETWEEN 0 AND 16777216 OR invalid<0 OR gaps<0 OR accepted<0",
-        )? == 0,
-    )?;
-    require(events <= scalar("SELECT coalesce(max(accepted),0) FROM position")?)?;
-    require(
-        scalar(
-            "SELECT count(*) FROM alerts WHERE id<=0 OR first<0 OR last<first OR hits<=0 OR ack NOT IN(0,1) OR evidence NOT BETWEEN 0 AND 4294967295",
-        )? == 0,
-    )?;
-    for row in db
-        .prepare("SELECT rule,scope FROM alerts")?
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
-    {
-        let (rule, scope) = row?;
-        check_scope(rule, scope)?;
-    }
-    require(
-        scalar(
-            "SELECT count(*) FROM audit WHERE id<=0 OR at<0 OR uid NOT BETWEEN 0 AND 4294967295",
-        )? == 0,
-    )?;
-    for row in db
-        .prepare("SELECT action,value FROM audit")?
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
-    {
-        let (action, value) = row?;
-        action_name(action, value)?;
-    }
     let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
     let (expired,future):(u64,u64)=db.query_row("SELECT count(*) FILTER(WHERE t<?),count(*) FILTER(WHERE t>?) FROM (SELECT received AS t FROM events UNION ALL SELECT last FROM alerts UNION ALL SELECT at FROM audit)",params![now.saturating_sub(retention),now],|r|Ok((r.get(0)?,r.get(1)?)))?;
     let open = scalar("SELECT count(*) FROM alerts WHERE ack=0")?;

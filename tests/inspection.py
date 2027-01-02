@@ -120,3 +120,32 @@ with sqlite3.connect(db) as conn:
 conn.close()
 run("inspect",code=3)
 print("X43 negative checkpoint identity")
+
+def denied_start(label):
+    before = db.read_bytes()
+    run("serve",code=3)
+    assert db.read_bytes()==before and not Path("status.sock").exists()
+    print(label)
+
+
+db.write_bytes(backup[:18]+bytes([2,2])+backup[20:])
+denied_start("Y01 foreign WAL blocked before writable open")
+assert not list(Path(".").glob("state.db-*"))
+for label,sql in [
+        ("Y02 contradictory checkpoint cannot resume","UPDATE position SET accepted=0"),
+        ("Y03 invalid audit cannot be laundered by startup","UPDATE audit SET value=1 WHERE action=0"),
+        ("Y04 duplicate history over cap preserved","INSERT INTO alerts(rule,scope,first,last,hits,evidence,ack) VALUES(9,0,1,1,1,1,0)"),
+        ("Y05 invalid rule scope prevents startup","INSERT INTO alerts VALUES(1,9,3,1,1,1,1,0)")]:
+    db.write_bytes(backup)
+    with sqlite3.connect(db) as conn:
+        for _ in range(129 if label.startswith("Y04") else 1):
+            conn.execute(sql)
+    conn.close()
+    denied_start(label)
+db.write_bytes(backup)
+p = start()
+try:
+    assert json.loads(run("status","--json"))["coverage"]["accepted"]==1
+finally:
+    stop(p)
+print("Y06 restored pair resumes exactly once")

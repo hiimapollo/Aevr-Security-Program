@@ -33,3 +33,6 @@ fn main() {
         _ => std::process::exit(2),
     }
 }
+
+#[test]
+fn empty_harness() {}

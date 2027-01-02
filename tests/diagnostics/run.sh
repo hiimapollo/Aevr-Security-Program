@@ -6,6 +6,7 @@ dbg=${AEVR_DBG_ROOT:-$PWD/.local/vg41}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 rustc --edition=2024 -g tests/diagnostics/thread.rs -o "$work/control"
+rustc --edition=2024 -g --test tests/diagnostics/thread.rs -o "$work/minimal"
 subject=$(cargo test --locked --offline --bin gateway --no-run --message-format=json |
   python3 -I -S -c 'import json,sys;print(next(x["executable"] for x in map(json.loads,sys.stdin) if x.get("executable")))')
 probe(){
@@ -30,5 +31,6 @@ probe repeat "$work/control" repeat
 probe joined "$work/control" joined
 probe id "$work/control" id
 probe workers "$work/control" workers
+probe minimal "$work/minimal" --test-threads=1
 probe runner "$subject" --test-threads=1
 exit "$failed"

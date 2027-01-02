@@ -104,9 +104,27 @@ impl Config {
 }
 fn config() -> io::Result<Config> {
     let mut bytes = Vec::new();
-    open_input("aevr.toml")?
-        .take(65537)
-        .read_to_end(&mut bytes)?;
+    let file = open_input("aevr.toml")?;
+    let stamp = |m: fs::Metadata| {
+        (
+            m.dev(),
+            m.ino(),
+            m.ctime(),
+            m.ctime_nsec(),
+            m.len(),
+            m.mode(),
+            m.uid(),
+            m.nlink(),
+        )
+    };
+    let before = stamp(file.metadata()?);
+    let mut reader = file.take(65537);
+    reader.read_to_end(&mut bytes)?;
+    require(
+        bytes.len() as u64 == before.4
+            && stamp(reader.get_ref().metadata()?) == before
+            && stamp(open_input("aevr.toml")?.metadata()?) == before,
+    )?;
     require(bytes.len() <= 65536 && !bytes.iter().any(|c| b"[]{}".contains(c)))?;
     let input = std::str::from_utf8(&bytes).map_err(|_| io::ErrorKind::InvalidData)?;
     // Keep keys flat before TOML parsing, even when IPv4 literals are allowed.
