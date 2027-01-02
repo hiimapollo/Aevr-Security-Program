@@ -274,7 +274,13 @@ pub fn forward<'a>(wire: &[u8], lab: &Lab, buf: &'a mut Buffer) -> Result<(u16, 
     let path = lab.cfg.origin.as_str();
     let identity = lab.origin;
     let connect = || -> io::Result<UnixStream> {
+        #[cfg(feature = "gateway-profile")]
+        let before = Instant::now();
         require(origin(path)? == identity)?;
+        #[cfg(feature = "gateway-profile")]
+        profile::PRECHECK.record(before);
+        #[cfg(feature = "gateway-profile")]
+        let dial = Instant::now();
         let fd = net::socket_with(
             AddressFamily::UNIX,
             SocketType::STREAM,
@@ -282,6 +288,10 @@ pub fn forward<'a>(wire: &[u8], lab: &Lab, buf: &'a mut Buffer) -> Result<(u16, 
             None,
         )?;
         net::connect(&fd, &lab.address)?;
+        #[cfg(feature = "gateway-profile")]
+        profile::DIAL.record(dial);
+        #[cfg(feature = "gateway-profile")]
+        let after = Instant::now();
         let s = UnixStream::from(fd);
         let expected = if path == PRIVATE {
             1002
@@ -292,6 +302,8 @@ pub fn forward<'a>(wire: &[u8], lab: &Lab, buf: &'a mut Buffer) -> Result<(u16, 
             net::sockopt::socket_peercred(&s)?.uid.as_raw() == expected
                 && origin(path)? == identity,
         )?;
+        #[cfg(feature = "gateway-profile")]
+        profile::POSTCHECK.record(after);
         Ok(s)
     };
     let s = profile::CONNECT.measure(connect).map_err(|_| 502u16)?;

@@ -118,6 +118,10 @@ def matched():
     if "profile_ns" in status:
         times = status["profile_ns"]
         assert all(n == 110 and total > 0 for n, total in times.values())
+        # Compare only a quiescent cohort of successful one-hop operations.
+        assert status["active"] == status["queued"] == 0
+        assert 0 < times["ADMISSION"][1] <= times["HANDOFF"][1]
+        assert sum(times[k][1] for k in ("PRECHECK","DIAL","POSTCHECK")) <= times["CONNECT"][1]
         print("catalog mean stage us", {k: round(v/1000/n, 3) for k, (n, v) in times.items()})
     print("Q01 validated catalog responses match direct origin")
 

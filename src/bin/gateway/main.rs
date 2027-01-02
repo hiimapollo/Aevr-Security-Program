@@ -433,6 +433,9 @@ impl Lab {
                     id: u128::from_ne_bytes(bytes),
                     end,
                 };
+                // Prefix of HANDOFF, through peer validation and ID creation.
+                #[cfg(feature = "gateway-profile")]
+                profile::ADMISSION.handoff(end);
                 // Publish the queue entry and reserve a waiter under the same lock.
                 // Release before notification so the woken worker can claim immediately.
                 let admission = self.policy.lock().unwrap().admit(j);
