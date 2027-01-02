@@ -1,4 +1,6 @@
-# M10 internal developer preview
+# M10.1 internal developer preview
+
+See the [corrective qualification](M10-1-EVIDENCE.md) for current results and [recovery decisions](M10-1-REVIEW.md). Startup can now refuse unsupported journal formats and inconsistent records that older versions might have pruned. Keep an untouched backup and use the matching reader in a disposable copy.
 
 Start with [M10 evidence](M10-EVIDENCE.md) and [offline inspection](M10-RECOVERY.md). The milestone number does not change the package version. No deployment is approved.
 
